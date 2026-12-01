@@ -35,6 +35,8 @@ export function App() {
   const [focus, setFocus] = useState(false);
   // Clause anchors live in their own store, encrypted with the vault's key; open while the vault is open.
   const anchors = useRef<AnchorStore | null>(null);
+  // Original files, kept in memory only for this session so Preview can show them. Never saved.
+  const files = useRef(new Map<string, File>());
   const [removed, setRemoved] = useState<{ c: Contract; at: number } | null>(null); const rmT = useRef(0);
   const removeContract = (id: string) => { const cs = dbRef.current.contracts, at = cs.findIndex(x => x.id === id); if (at < 0) return; setRemoved({ c: cs[at], at }); setDb(d => ({ ...d, contracts: d.contracts.filter(x => x.id !== id) })); clearTimeout(rmT.current); rmT.current = window.setTimeout(() => { setRemoved(null); const gone = cs[at]; if (gone.docId && anchors.current && !dbRef.current.contracts.some(x => x.docId === gone.docId)) anchors.current.deleteDoc(gone.docId).catch(() => {}); }, 6000); };
   const undoRemove = () => { if (!removed) return; const { c, at } = removed; setDb(d => { const l = [...d.contracts]; l.splice(at, 0, c); return { ...d, contracts: l }; }); setActive(c.id); setRemoved(null); setScreen('ws'); };
@@ -44,7 +46,7 @@ export function App() {
   const enter = async () => { try { const d = await vault.load<Db>(); const x = d ? { ...emptyDb(), ...d, settings: { ...emptyDb().settings, ...d.settings } } : emptyDb(); setDbRaw(x); setActive(x.contracts[0]?.id || ''); setScreen(x.contracts.length ? 'ws' : 'drop'); setWsKey(k => ({ n: k.n + 1, home: x.contracts.length > 0 })); setJobs([]); last.current = Date.now(); setHasVault(true); setPhase('app'); anchors.current?.close(); anchors.current = await AnchorStore.open().catch(e => { console.error(e); return null; }); } catch { setPhase('corrupt'); } };
   // Save into the vault after every change.
   useEffect(() => { if (phase !== 'app') return; const t = setTimeout(() => vault.save(slimDb(db)).then(() => setSaveErr(false), () => setSaveErr(true)), 250); return () => clearTimeout(t); }, [db, phase]);
-  const lock = async () => { abort.current?.abort(); try { await vault.save(dbRef.current); } catch { /* shown by saveErr */ } vault.lock(); anchors.current?.close(); anchors.current = null; setDbRaw(emptyDb()); setJobs([]); setCount(0); setPhase('locked'); };
+  const lock = async () => { abort.current?.abort(); try { await vault.save(dbRef.current); } catch { /* shown by saveErr */ } vault.lock(); files.current.clear(); anchors.current?.close(); anchors.current = null; setDbRaw(emptyDb()); setJobs([]); setCount(0); setPhase('locked'); };
   // Auto-lock after idle, with a quiet countdown for the last minute.
   useEffect(() => { if (phase !== 'app' || focus) return; const bump = () => { last.current = Date.now(); }; const ev = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const; ev.forEach(e => addEventListener(e, bump, { passive: true })); const t = setInterval(() => { const left = (LOCK_MS[dbRef.current.settings.lock] || 9e5) - (Date.now() - last.current); if (left <= 0) lock(); else setCount(left <= 6e4 ? Math.ceil(left / 1000) : 0); }, 1000); return () => { ev.forEach(e => removeEventListener(e, bump)); clearInterval(t); }; }, [phase, focus]);
 
@@ -59,6 +61,7 @@ export function App() {
       // Anchor its clauses; if it's a new version of a contract already here, it replaces that one and keeps your review.
       const a: Awaited<ReturnType<typeof anchorContract>> = anchors.current ? await anchorContract(c0, anchors.current, dbRef.current.contracts).catch(e => { console.error(e); return { contract: c0 }; }) : { contract: c0 };
       const c = a.replaces ? { ...a.contract, id: a.replaces.id } : a.contract;
+      if (j.input.file) files.current.set(c.id, j.input.file);
       setDb(d => ({ ...d, contracts: a.replaces ? d.contracts.map(x => x.id === c.id ? c : x) : [...d.contracts, c] })); patch(j.id, { state: 'done', contractId: c.id, items: c.items.length, need: c.items.filter(i => isNeed(c, i.id)).length, ...(a.report ? { update: a.report } : {}) });
     }, (e: any) => { if (e?.name === 'AbortError') return patch(j.id, { state: 'cancelled' }); if (e instanceof ReadError) { if (e.raw) raws.current[j.id] = e.raw; return patch(j.id, { state: 'failed', code: e.code, detail: e.detail }); } console.error(e); patch(j.id, { state: 'failed', code: 'other' }); });
   }, [jobs, paused, phase]);
@@ -100,7 +103,7 @@ export function App() {
     {focus && <div className="devpill" role="status">Testing mode: sign-in skipped<button className="lk" onClick={exitDev}>Exit</button></div>}
     {count > 0 && <div className="sbar" role="status" style={{ position: 'fixed', zIndex: 96 }}>Locking in <b className="num">0:{String(count).padStart(2, '0')}</b> because you’ve been away.<button className="b" onClick={() => { last.current = Date.now(); setCount(0); }}>Stay unlocked</button></div>}
     {saveErr && <div className="sbar" role="alert" style={{ position: 'fixed', zIndex: 96 }}>This device is out of space for ContraClear. New changes can’t be saved. Export a vault file, then remove old contracts.</div>}
-    {showWs ? <Workspace key={wsKey.n} db={db} setDb={setDb} active={active} setActive={setActive} onRemove={removeContract} focus={focus} startHome={wsKey.home && !focus} onAdd={() => setScreen('drop')} onLock={lock} onDelete={() => setDel(true)}
+    {showWs ? <Workspace key={wsKey.n} db={db} setDb={setDb} active={active} setActive={setActive} fileFor={id => files.current.get(id)} onFile={(id, f) => files.current.set(id, f)} onRemove={removeContract} focus={focus} startHome={wsKey.home && !focus} onAdd={() => setScreen('drop')} onLock={lock} onDelete={() => setDel(true)}
         onSample={() => { const c = sampleContract(); setDb(d => ({ ...d, contracts: [...d.contracts, c] })); setActive(c.id); setWsKey(k => ({ n: k.n + 1, home: false })); }}
         onSignOut={async () => { await lock(); auth.clear(); setPhase('signedout'); }} />
       : screen === 'run' && jobs.length ? <Processing jobs={jobs} paused={paused} onSkip={() => { skip.current = true; }} onCancel={cancel} onPause={() => setPaused(p => !p)} onOpen={id => openWs(id, !id)} onRetry={retry} onChoose={() => { setJobs([]); setScreen('drop'); }} />

@@ -1,7 +1,8 @@
 // The Workspace: library (left), document preview (centre), "What needs you" (right), 90-day strip (top).
 // Ported from design/boards/Workspace1440.dc.html. Everything else is a panel layered on top.
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { File as FileIcon, ScanText, Trash2, Sparkles } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { DocViewer } from './DocViewer';
+import { File as FileIcon, ScanText, Trash2, Sparkles, Eye } from 'lucide-react';
 import { Search, ChevronDown, Download, Lock, Settings as Cog, Check, Circle, CircleCheck, UserCheck, SearchX, CalendarPlus, X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, LayoutGrid, Printer, PanelLeftClose, PanelLeftOpen, CalendarDays, Files, PieChart, Plus, Pencil, Calendar, DollarSign, ListChecks, Copy, TextSelect, FileSpreadsheet, FileText, KeyRound, HelpCircle, Library, TriangleAlert, Sheet } from 'lucide-react';
 import type { Contract, Db, Item, K } from '../lib/types';
 import { COL, eff, isNeed } from '../lib/types';
@@ -14,16 +15,19 @@ import { MODEL_GB } from '../lib/llm';
 import { LlmPanel } from './LlmPanel';
 import { CalendarPanel, EnginePanel, FilesPanel, PortfolioPanel, SettingsPanel, SharePanel } from './Panels';
 
-interface Props { db: Db; setDb: (f: (d: Db) => Db) => void; active: string; setActive: (id: string) => void; startHome: boolean; focus?: boolean; onRemove: (id: string) => void; onAdd: () => void; onLock: () => void; onSample: () => void; onDelete: () => void; onSignOut: () => void }
+interface Props { db: Db; setDb: (f: (d: Db) => Db) => void; active: string; setActive: (id: string) => void; startHome: boolean; focus?: boolean; onRemove: (id: string) => void; fileFor: (id: string) => File | undefined; onFile: (id: string, f: File) => void; onAdd: () => void; onLock: () => void; onSample: () => void; onDelete: () => void; onSignOut: () => void }
 type Track = { step: 'menu' | 'form'; txt: string; x: number; y: number; page: number; kind?: string; title?: string; who?: string; rem?: string };
 const narrow = () => matchMedia('(max-width:900px)').matches;
 const stamp = () => fmtShort(today());
 const paraText = (pa: { lead: string; segs: { x: string }[] }) => (pa.lead + ' ' + pa.segs.map(x => x.x).join('')).trim();
 
-export function Workspace({ onRemove, focus = false, db, setDb, active, setActive, startHome, onAdd, onLock, onSample, onDelete, onSignOut }: Props) {
+export function Workspace({ fileFor, onFile, onRemove, focus = false, db, setDb, active, setActive, startHome, onAdd, onLock, onSample, onDelete, onSignOut }: Props) {
   const cs = db.contracts, c = cs.find(x => x.id === active) || cs[0];
   const [s, setS] = useState({ sel: 0, hov: 0, hq: '', edit: null as null | { id: number; kind: 'edit' | 'wrong' }, editVal: '', cmd: false, q: '', ci: 0, fl: { c: false, d: false }, pop: '' as '' | 'eng' | 'exp', left: true, page: 1, view: (startHome ? 'home' : 'doc') as 'doc' | 'list' | 'home', node: 'all', panel: '' as '' | 'portfolio' | 'settings' | 'cal' | 'files' | 'share' | 'cloud' | 'llm', formula: 0, track: null as Track | null, hint: false, find: false, fq: '', thumbs: false, zoom: 100, sheet: false, showAgreed: false, showNF: false, drag: '', merged: {} as Record<string, boolean> });
   const set = (p: Partial<typeof s>) => setS(o => ({ ...o, ...p }));
+  // The built-in viewer for the original document, and the clause-card filter.
+  const [pv, setPv] = useState<{ page: number; quote: string } | null>(null), [, bump] = useState(0), [onlyFound, setOnlyFound] = useState(false);
+  const canPreview = (x: Contract) => !x.lines && !x.sample;
   const [toast, setToast] = useState<{ m: string; undo?: () => void } | null>(null); const tt = useRef(0);
   const say = (m: string, undo?: () => void) => { clearTimeout(tt.current); setToast({ m, undo }); tt.current = window.setTimeout(() => setToast(null), 5200); };
   const upd = (f: (c: Contract) => Contract, id = c.id) => setDb(d => ({ ...d, contracts: d.contracts.map(x => x.id === id ? f(x) : x) }));
@@ -114,7 +118,7 @@ export function Workspace({ onRemove, focus = false, db, setDb, active, setActiv
   const card = (id: number) => {
     const it = IT(id)!, k = eff(it), cf = c.conf[id], user = cf !== undefined, on = sel === id, pk = c.pick[id], hist = c.hist[id] || [], both = it.ai !== undefined, editing = s.edit?.id === id, isConf = !!it.conf && !user && both;
     return <article key={id} className={on ? 'it on' : 'it'} aria-current={on} aria-labelledby={'h' + id} onClick={() => (on && !narrow()) || select(id)} onMouseEnter={() => hover(id)}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><Chip k={k} user={user ? (cf.how === 'edited' ? 'Edited by you' : 'Confirmed by you') : undefined} /><button className="ref num" onClick={() => select(id)}>{it.ref}</button></div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}><Chip k={k} user={user ? (cf.how === 'edited' ? 'Edited by you' : 'Confirmed by you') : undefined} /><span style={{ display: 'inline-flex', gap: 12, alignItems: 'center' }}><button className="ref num" onClick={() => select(id)}>{it.ref}</button>{canPreview(c) && <button className="ref" onClick={e => { e.stopPropagation(); setPv({ page: it.page, quote: it.quote }); }} aria-label={`Preview ${it.ref} in the original document`}>Preview</button>}</span></div>
       <h3 id={'h' + id}>{it.sentence}</h3>
       {focus && (() => { const k = classify(it.quote); const f = it.fact ? Object.entries(it.fact).filter(([x]) => x !== 'cls').map(([x, v]) => `${x} ${Array.isArray(v) ? v.join('+') : v}`).join(', ') : ''; return <dl className="meta" style={{ fontSize: 14, background: '#F4F4F4', borderRadius: 8, padding: '8px 10px' }}><dt>Source</dt><dd className="num">{c.pages.find(p => p.n === it.page)?.file} · {it.ref}</dd><dt>Rules read</dt><dd className="num">{it.fact ? `${it.fact.cls}: ${f}` : 'from the sample data'}</dd><dt>Classifier</dt><dd className="num">{k[0].cls} {Math.round(k[0].p * 100)}% · {k[1].cls} {Math.round(k[1].p * 100)}%</dd><dt>Clause</dt><dd className="num">{it.anchor ? `${it.anchor.split('#')[0].slice(0, 12)}${+it.anchor.split('#')[1] ? ' #' + it.anchor.split('#')[1] : ''} · version ${c.version ?? 1}` : 'not anchored'}</dd><dt>2nd check</dt><dd>{it.aiNote ?? it.ai ?? 'not run (Rules only)'}</dd></dl>; })()}
       <dl className="meta"><dt>Who</dt><dd>{it.who}</dd><dt>{it.kind === 'money' ? 'Amount' : 'What'}</dt><dd className="num">{user ? cf.v : it.value}</dd><dt>When</dt><dd className="num">{it.due}</dd></dl>
@@ -207,6 +211,7 @@ export function Workspace({ onRemove, focus = false, db, setDb, active, setActiv
             <button className="ib" onClick={() => { set({ find: !s.find, fq: '' }); setTimeout(() => document.getElementById('findin')?.focus(), 30); }} aria-pressed={s.find} aria-label="Find in document"><Search size={20} aria-hidden /></button>
             {s.find && <><label htmlFor="findin" className="vh">Find in document</label><input id="findin" value={s.fq} placeholder="Find in document" onChange={e => { const v = e.target.value; set({ fq: v }); const ql = v.trim().toLowerCase(); if (ql.length > 1) { const p = c.pages.find(p => p.paras.some(pa => paraText(pa).toLowerCase().includes(ql))); if (p) goPage(p.n); } }} /><span className="faint num" role="status">{fq.length > 1 ? `${fCount} ${fCount === 1 ? 'match' : 'matches'}` : ''}</span></>}
             <span className="sp" /><span className="faint fn" style={{ fontSize: 14 }}>{(c.pages[s.page - 1] || c.pages[0])?.file}</span>
+            {canPreview(c) && <button className="b" style={{ borderRadius: 999, minHeight: 40, marginLeft: 16 }} onClick={() => setPv({ page: s.page, quote: '' })}><Eye size={18} aria-hidden />Preview document</button>}
             <button className="ib" onClick={() => window.print()} aria-label="Print"><Printer size={20} aria-hidden /></button>
             <button className="ib" onClick={() => { download(c.name.replace(/[^\w]+/g, '_') + '.txt', c.pages.map(p => `--- ${pageWord} ${p.n} ---\n` + p.paras.map(paraText).join('\n\n')).join('\n\n'), 'text/plain'); say('Saved the contract’s text. ContraClear doesn’t keep the original file.'); }} aria-label="Download the contract text"><Download size={20} aria-hidden /></button>
           </div>
@@ -214,13 +219,24 @@ export function Workspace({ onRemove, focus = false, db, setDb, active, setActiv
           {c.ocr && <div className="hintc" style={{ borderStyle: 'solid', borderColor: '#E3E3E3' }}><ScanText size={20} aria-hidden /><span style={{ flex: 1 }}>Scanned file, read by OCR on this device. Check the wording carefully.{(() => { const low = (c.ocrQuality || []).map((q, i) => [q, i + 1]).filter(([q]) => q < 0.85); return low.length ? ` Hard to read: ${low.map(([q, n]) => `page ${n} (${Math.round(q * 100)}% confidence)`).join(', ')}. A clearer scan would help.` : ''; })()}</span></div>}
           {c.slim && <div className="hintc" style={{ borderStyle: 'solid', borderColor: '#E3E3E3' }}><Library size={20} aria-hidden /><span style={{ flex: 1 }}>Only the clauses ContraClear found are kept, with their file, page and section. The rest of this contract’s text isn’t stored.</span></div>}
           {s.hint && <div className="hintc"><TextSelect size={20} aria-hidden /><span style={{ flex: 1 }}>Select the wording in the contract, then choose Date, Amount or Duty.</span><button className="b q" onClick={() => set({ hint: false })}>Got it</button></div>}
-          <div className="col" style={{ zoom: s.zoom / 100 }}>{c.pages.map(p => <section className="pg" id={'pg' + p.n} key={p.n} aria-label={`${pageWord} ${p.n}`}><div className="pgn num">{p.file} · {pageWord.toUpperCase()} {p.n}</div>{p.h && <h2>{p.h}</h2>}{c.slim && !p.paras.length && <p className="faint" style={{ margin: 0 }}>Nothing on this page was kept.</p>}
-            {p.paras.map((pa, i) => <p className="cp" key={i}>{pa.lead && <><b>{pa.lead}</b>{' '}</>}{pa.segs.flatMap((sg, j) => {
+          {/* Each clause is its own card: browse them, filter to the ones with findings, open the original with Preview. */}
+          <div className="ccol" style={{ zoom: s.zoom / 100 }}>
+            <div className="cfilter" role="group" aria-label="Which clauses to show"><button aria-pressed={!onlyFound} onClick={() => setOnlyFound(false)}>All clauses</button><button aria-pressed={onlyFound} onClick={() => setOnlyFound(true)}>With findings</button></div>
+            {c.pages.map(p => { const cards = p.paras.map((pa, i) => ({ pa, i, ids: [...new Set(pa.segs.filter(sg => sg.q && IT(sg.q)).map(sg => sg.q))], tracked: c.tracked.some(t => t.page === p.n && paraText(pa).includes(t.txt)) })).filter(x => !onlyFound || x.ids.length || x.tracked);
+              if (!cards.length) return null;
+              return <Fragment key={p.n}><div className="psep num" id={'pg' + p.n}>{p.file} · {pageWord} {p.n}{p.h ? ` · ${p.h}` : ''}</div>
+                {cards.map(({ pa, i, ids }) => { const sec = (pa.lead.match(/\d+(?:\.\d+)*/) || [])[0]; return <article key={i} className={'ccard' + (ids.length ? ' has' : '') + (ids.includes(act) ? ' on' : '')} aria-label={`${pageWord} ${p.n}${sec ? ', section ' + sec : ''}${ids.length ? `, ${ids.length} findings` : ''}`}>
+                  <div className="ccard-h"><span className="num">{c.lines ? 'line' : 'p.'} {p.n}{sec ? ` · §${sec}` : ''}</span><span className="sp" />{ids.length > 0 && <span className="num">{ids.length} {ids.length === 1 ? 'finding' : 'findings'}</span>}{canPreview(c) && <button className="b" onClick={() => setPv({ page: p.n, quote: paraText(pa) })} aria-label={`Preview ${c.lines ? 'line' : 'page'} ${p.n} in the original document`}><Eye size={16} aria-hidden />Preview</button>}</div>
+                  <p className="cp">{pa.lead && <><b>{pa.lead}</b>{' '}</>}{pa.segs.flatMap((sg, j) => {
               const it = sg.q ? IT(sg.q) : undefined, on = !!it && sg.q === act && (!aq || aq === sg.qid), hl = on ? (c.conf[sg.q] ? '#E3E3E3' : COL[eff(it!)][1]) : 'transparent';
               const tr = c.tracked.find(t => t.page === p.n && sg.x.includes(t.txt)), base = { className: it ? (on ? 'q on' : 'q') : undefined, style: { ['--hl' as any]: hl, background: hl }, onClick: it ? () => select(sg.q) : undefined };
               if (!tr) return [<span key={j} id={sg.qid || undefined} {...base}>{mark(sg.x)}</span>];
               const k = sg.x.indexOf(tr.txt); return [<span key={j + 'a'} id={sg.qid || undefined} {...base}>{sg.x.slice(0, k)}</span>, <span key={j + 'b'} className="tq">{tr.txt}</span>, <span key={j + 'c'} {...base}>{sg.x.slice(k + tr.txt.length)}</span>];
-            })}</p>)}</section>)}</div>
+            })}</p>
+                  {ids.length > 0 && <div className="cpills">{ids.map(id => { const x = IT(id)!; return <button key={id} className="cpill" onClick={() => select(id)} onMouseEnter={() => hover(id)}><KIcon k={c.conf[id] ? 'g' : eff(x)} size={16} /><span className="vh">{c.conf[id] ? 'Confirmed: ' : COL[eff(x)][2] + ': '}</span>{x.sentence}</button>; })}</div>}
+                </article>; })}</Fragment>; })}
+            {onlyFound && !c.items.length && !c.tracked.length && <p className="faint" style={{ textAlign: 'center' }}>No findings in this contract yet. Show all clauses to browse them.</p>}
+          </div>
         </div>
         {!s.thumbs && c.pages.length > 1 && c.pages.length <= 60 && <nav className="rail" style={{ top: 72 }} aria-label="Page map">{c.pages.map(p => <button key={p.n} className={s.page === p.n ? 'rt on' : 'rt'} onClick={() => goPage(p.n)} aria-label={`${pageWord} ${p.n}${worst[p.n] ? ', has items' : ''}`}><i style={{ width: s.page === p.n ? 18 : 10 }} />{worst[p.n] && <s style={{ background: COL[worst[p.n]][0] }} />}</button>)}</nav>}
         {s.track?.step === 'menu' && <div className="tmenu" style={{ left: s.track.x, top: s.track.y }} role="menu" aria-label="Track this text"><span className="faint" style={{ alignSelf: 'center', padding: '0 6px', fontSize: 14 }}>Track as</span><button className="b" onClick={() => trackKind('Date')}><Calendar size={18} aria-hidden />Date</button><button className="b" onClick={() => trackKind('Amount')}><DollarSign size={18} aria-hidden />Amount</button><button className="b" onClick={() => trackKind('Duty')}><ListChecks size={18} aria-hidden />Duty</button></div>}
@@ -272,6 +288,7 @@ export function Workspace({ onRemove, focus = false, db, setDb, active, setActiv
     {s.panel === 'cloud' && <EnginePanel onClose={() => set({ panel: '' })} />}
     {s.panel === 'llm' && <LlmPanel cs={cs} prov={db.settings.prov} onClose={() => set({ panel: '' })} onDone={(next, msg) => { setDb(d => ({ ...d, contracts: d.contracts.map(x => next.find(y => y.id === x.id) || x), settings: { ...d.settings, eng: 'llm' } })); set({ panel: '', sel: 0 }); say(msg); }} />}
     {s.panel === 'share' && <SharePanel onClose={() => set({ panel: '' })} say={say} onImport={(d, mode) => { setDb(o => mode === 'replace' ? d : { ...o, contracts: [...o.contracts, ...d.contracts.filter(x => !o.contracts.some(y => y.id === x.id))] }); if (mode === 'replace' && d.contracts[0]) setActive(d.contracts[0].id); say(mode === 'replace' ? 'Vault replaced with the file.' : 'Merged. Contracts already here were kept as they are.'); }} />}
+    {pv && <DocViewer c={c} file={fileFor(c.id)} page={pv.page} quote={pv.quote} onClose={() => setPv(null)} onFile={f => { onFile(c.id, f); bump(n => n + 1); }} />}
     {toast && <div className="toast" role="status">{toast.m}{toast.undo && <button onClick={toast.undo} style={{ marginLeft: 12, background: 'none', border: 0, color: '#fff', textDecoration: 'underline', cursor: 'pointer', fontWeight: 600, minHeight: 32 }}>Undo</button>}</div>}
   </div>;
 }
