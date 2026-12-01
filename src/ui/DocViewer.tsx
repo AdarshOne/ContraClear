@@ -64,11 +64,13 @@ export function DocViewer({ c, file, page, quote, onClose, onFile }: { c: Contra
     (async () => {
       const first = await pdf.doc.getPage(1), b = first.getViewport({ scale: 1 }), w = Math.min(root.clientWidth - 48, 900) * zoom, h = w * b.height / b.width;
       for (let n = 1; n <= pdf.n; n++) { const d = document.createElement('div'); d.className = 'dv-page'; d.dataset.n = String(n); d.style.width = `${w}px`; d.style.height = `${h}px`; d.setAttribute('aria-label', `Page ${n}`); root.appendChild(d); slots.push(d); }
-      io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { const n = +(e.target as HTMLElement).dataset.n!; setCur(n); render(n); } }), { root, rootMargin: '400px 0px' });
-      slots.forEach(s => io!.observe(s)); slots[page - 1]?.scrollIntoView({ block: 'start' }); await render(Math.min(page, pdf.n));
+      io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) render(+(e.target as HTMLElement).dataset.n!); }), { root, rootMargin: '400px 0px' });
+      slots.forEach(s => io!.observe(s)); slots[page - 1]?.scrollIntoView({ block: 'start' }); setCur(Math.min(page, pdf.n)); await render(Math.min(page, pdf.n));
     })();
     return () => { dead = true; io?.disconnect(); };
   }, [pdf, zoom]);
+  // The page shown in the counter is the one crossing the middle of the view.
+  const onScroll = () => { const r = box.current; if (!r) return; const mid = r.getBoundingClientRect().top + r.clientHeight / 2; for (const el of r.querySelectorAll<HTMLElement>('.dv-page')) { const b = el.getBoundingClientRect(); if (b.top <= mid && b.bottom >= mid) { setCur(+el.dataset.n!); break; } } };
   const go = (n: number) => { const el = box.current?.querySelector<HTMLElement>(`.dv-page[data-n="${n}"]`); el?.scrollIntoView({ block: 'start' }); };
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }; addEventListener('keydown', k, true); return () => removeEventListener('keydown', k, true); }, []);
   return <div className="dv" role="dialog" aria-modal="true" aria-label={`Preview of ${c.files[0] || c.name}`}>
@@ -82,6 +84,6 @@ export function DocViewer({ c, file, page, quote, onClose, onFile }: { c: Contra
     {file && state === 'ready' && !found && <div className="dv-note" role="status">Couldn’t find the exact words here{pdf ? `; showing page ${page}` : ''}.</div>}
     {!file ? <div className="dv-empty"><h2 className="ph">The original file isn’t kept</h2><p className="pp">ContraClear doesn’t store your files. Add <b>{c.files[0] || 'the file'}</b> again to see it here. It stays on this device and is forgotten when you close the tab.</p><label className="b pri" style={{ cursor: 'pointer' }}>Choose the file<input type="file" hidden accept=".pdf,.docx,.txt" onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f); }} /></label></div>
       : state === 'error' ? <div className="dv-empty"><h2 className="ph" role="alert">This file can’t be shown</h2><p className="pp">{msg}</p></div> : null}
-    <div className="dv-scroll" ref={box} tabIndex={0} aria-busy={state === 'loading'} style={!file || state === 'error' ? { display: 'none' } : undefined} />
+    <div className="dv-scroll" ref={box} onScroll={onScroll} tabIndex={0} aria-busy={state === 'loading'} style={!file || state === 'error' ? { display: 'none' } : undefined} />
   </div>;
 }
