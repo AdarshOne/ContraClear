@@ -5,7 +5,7 @@ import { STAGES, type Input, type Progress } from '../lib/pipeline';
 import { OCR_MB, canOcr } from '../lib/ocr';
 import type { VersionReport } from '../lib/versions';
 import { looksReadable, MAX_MB, MAX_PAGES, type ReadCode } from '../lib/read';
-import { Badge, Steps } from './kit';
+import { Steps } from './kit';
 export interface Job { id: string; input: Input; state: 'waiting' | 'reading' | 'done' | 'failed' | 'cancelled'; progress?: Progress; code?: ReadCode | 'other'; detail?: string; contractId?: string; items?: number; need?: number; update?: VersionReport }
 type Found = { file: File; path: string; on: boolean };
 const toInputs = (files: File[], src: string): Input[] => files.map(f => ({ name: f.name, file: f, src }));
@@ -39,7 +39,7 @@ export function Drop({ over, hasContracts, onAdd, onBack }: { over: boolean; has
       {panel === 'drive' && sheet('Add from Google Drive', <><h2 className="ph">Add from Google Drive</h2><p className="pp">Choose folders or files in Drive to add them.</p><Steps items={['Google asks you to allow access. ContraClear sees only the files you pick.', 'Picked files are copied to this device and read here.', 'You can remove access any time in your Google Account.']} /><p className="pp" role="status"><b>Google isn’t connected on this copy of ContraClear yet.</b> Download the files from Drive, then add them from a folder.</p><div className="acts"><button className="b pri" autoFocus onClick={() => setPanel('folder')}>Use a folder instead</button><button className="b q" onClick={() => setPanel('')}>Cancel</button></div></>)}
       {panel === 'paste' && sheet('Paste contract text', <><h2 className="ph">Paste contract text</h2><div className="fld" style={{ maxWidth: 'none' }}><label htmlFor="pt">Contract text</label><textarea id="pt" autoFocus placeholder="Paste the full text here" value={text} onChange={e => setText(e.target.value)} /><span className="faint" style={{ fontSize: 14 }}>Pasted text has no pages, so quotes show line numbers instead.</span></div><div className="acts"><button className="b pri" disabled={text.trim().length < 40} onClick={() => onAdd([{ name: 'Pasted text', text, src: 'Dropped' }])}>Add</button><button className="b q" onClick={() => setPanel('')}>Cancel</button></div></>)}
     </>}
-    <Badge />
+
   </div>;
 }
 const ERR: Record<string, (j: Job) => [string, string]> = {
@@ -55,7 +55,7 @@ const ERR: Record<string, (j: Job) => [string, string]> = {
 export function Processing({ jobs, paused, onSkip, onCancel, onOpen, onRetry, onChoose, onPause }: { jobs: Job[]; paused: boolean; onSkip: () => void; onCancel: () => void; onOpen: (id?: string) => void; onRetry: (j: Job, patch: Partial<Input>) => void; onChoose: () => void; onPause: () => void }) {
   const [pw, setPw] = useState(''); const [gpu, setGpu] = useState<boolean | null>(null);
   useEffect(() => { canOcr().then(setGpu); }, []);
-  const wrap = (kids: ReactNode) => <div className="stage"><main className="full"><span className="wm" style={{ fontSize: 20 }}>ContraClear</span>{kids}</main><Badge /></div>;
+  const wrap = (kids: ReactNode) => <div className="stage"><main className="full"><span className="wm" style={{ fontSize: 20 }}>ContraClear</span>{kids}</main></div>;
   if (jobs.length > 1) {
     const active = jobs.some(j => j.state === 'waiting' || j.state === 'reading'), done = jobs.filter(j => j.state === 'done');
     const label = (j: Job) => j.state === 'done' ? (j.update ? `Done · version ${j.update.version} of ${j.update.name}: ${j.update.kept} reviews kept, ${j.update.recheck} to re-check` : `Done · ${j.items} ${j.items === 1 ? 'item' : 'items'}`) : j.state === 'failed' ? 'Needs attention: ' + (ERR[j.code || 'other'] || ERR.other)(j)[0] : j.state === 'cancelled' ? 'Not read' : j.state === 'reading' ? (paused ? 'Paused' : (j.progress?.note || STAGES[j.progress?.stage ?? 0] + '…')) : 'Waiting';

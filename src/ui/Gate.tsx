@@ -4,8 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Lock, Check, TriangleAlert, KeyRound } from 'lucide-react';
 import { vault } from '../lib/vault';
 import { download } from '../lib/exporters';
-import { Badge } from './kit';
-export const Full = ({ children }: { children: ReactNode }) => <main className="full"><span className="wm" style={{ fontSize: 20 }}>ContraClear</span>{children}<Badge /></main>;
+export const Full = ({ children }: { children: ReactNode }) => <main className="full"><span className="wm" style={{ fontSize: 20 }}>ContraClear</span>{children}</main>;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export const auth = {
   email: () => localStorage.getItem('cc.email') || '',

@@ -73,3 +73,20 @@ test('AI answers are compared with the rules check, and only exact quotes count'
   const cond = out.contract.items.find(i => i.k === 'a')!; expect(cond.sentence).toBe('If the client ends the agreement early, the client pays the fee in Schedule B.');
   expect(out.contract.pages.find(p => p.n === cond.page)!.paras.some(pa => pa.segs.some(sg => sg.q === cond.id))).toBe(true);
 });
+import { splitCondition } from './itemview';
+test('condition breakdown only uses words from the clause', () => {
+  const q = 'If Client fails to pay any undisputed invoice within thirty (30) days after written notice of non-payment, Agency may suspend the Services until payment is received.';
+  const s = splitCondition(q);
+  expect(s).toEqual({ condition: 'If Client fails to pay any undisputed invoice within thirty (30) days after written notice of non-payment', trigger: 'after written notice of non-payment', action: 'may suspend the Services until payment is received' });
+  for (const v of Object.values(s)) expect(q.includes(v)).toBe(true);
+  expect(splitCondition('Client shall keep records.').condition).toBe('');
+});
+import { addPicked, clauseOf } from './itemview';
+import type { Contract } from './types';
+test('an item added from a selection points at its clause', () => {
+  const c = { id: 'x', name: 'x', pages: [{ n: 2, h: '', file: 'a.pdf', paras: [{ lead: '13.1', segs: [{ x: 'Supplier shall maintain commercial general liability insurance of $2,000,000 per occurrence.', q: 0, qid: '' }] }] }], items: [], tracked: [], conf: {}, dis: {}, hist: {}, pick: {}, nf: [] } as unknown as Contract;
+  const { contract, id } = addPicked(c, 'money', 'liability insurance of  $2,000,000', 2);
+  const it = contract.items.find(i => i.id === id)!;
+  expect(it.value).toBe('$2,000,000'); expect(it.ref).toBe('§13.1 · p. 2'); expect(it.k).toBe('u');
+  expect(clauseOf(contract, it).text).toContain('Supplier shall maintain');
+});

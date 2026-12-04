@@ -7,25 +7,42 @@ import type { Contract } from '../lib/types';
 import { readFile } from '../lib/read';
 import { pagesToText, normalizeDoc, buildClauses } from '../anchor';
 
-/** Highlight `quote` inside `root` without changing the DOM (CSS Custom Highlight API), and scroll to it. */
-function highlight(root: HTMLElement, quote: string): boolean {
-  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), nodes: Text[] = [], starts: number[] = []; let all = '';
-  for (let n = w.nextNode(); n; n = w.nextNode()) { nodes.push(n as Text); starts.push(all.length); all += (n as Text).data; }
-  const words = quote.replace(/[“”]/g, '"').replace(/[‘’]/g, "'").split(/\s+/).filter(Boolean).slice(0, 14);
-  if (!words.length) return false;
-  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/["']/g, '["“”\'‘’]');
-  const m = new RegExp(words.map(esc).join('[\\s\\-]*'), 'i').exec(all); if (!m) return false;
-  const at = (pos: number) => { let i = starts.length - 1; while (i > 0 && starts[i] > pos) i--; return { node: nodes[i], off: Math.min(nodes[i].data.length, pos - starts[i]) }; };
-  const a = at(m.index), b = at(m.index + m[0].length), r = document.createRange(); r.setStart(a.node, a.off); r.setEnd(b.node, b.off);
-  const H = (globalThis as unknown as { Highlight?: new (...r: Range[]) => object }).Highlight, reg = (CSS as unknown as { highlights?: Map<string, object> }).highlights;
-  if (H && reg) reg.set('cc-quote', new H(r));
-  (a.node.parentElement as HTMLElement | null)?.scrollIntoView({ block: 'center' });
-  return true;
+type HL = { Highlight?: new (...r: Range[]) => object }; type REG = { highlights?: Map<string, object> };
+const hlSet = (name: string, r: Range | null) => { const H = (globalThis as unknown as HL).Highlight, reg = (CSS as unknown as REG).highlights; if (!H || !reg) return; if (r) reg.set(name, new H(r)); else reg.delete(name); };
+// Characters that differ between a PDF's text layer and the extracted quote without changing the words:
+// whitespace and line breaks, soft hyphens, zero-width characters, and every kind of hyphen or dash (a word
+// broken across lines comes out as "insur- ance"). Ligatures (ﬁ) and full-width forms fold via NFKC.
+const SKIP = /[\s­​-‍⁠﻿\-‐-―−]/;
+const fold = (ch: string) => ch.normalize('NFKC').toLowerCase().replace(/[“”„‟″]/g, '"').replace(/[‘’‚‛′`]/g, "'");
+/** The quote's folded form, for searching. */
+const foldAll = (q: string) => [...q].filter(ch => !SKIP.test(ch)).map(fold).join('');
+/**
+ * Find `quote` in the text of `roots` (in order, e.g. the page before, the page, the page after, so a clause
+ * running over a page break is found) and return a Range over it. Compares folded text, mapped back to the
+ * exact text nodes. For a long quote that doesn't match whole, it matches its first and last 60 characters.
+ */
+export function findQuote(roots: HTMLElement[], quote: string): Range | null {
+  const want = foldAll(quote); if (want.length < 2) return null;
+  let hay = ''; const map: [Text, number][] = [];
+  for (const root of roots) { const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) { const d = n.data; for (let i = 0; i < d.length; i++) { if (SKIP.test(d[i])) continue; const f = fold(d[i]); for (const ch of f) { hay += ch; map.push([n, i]); } } } }
+  let at = hay.indexOf(want), end = at + want.length;
+  if (at < 0 && want.length > 160) { const h = hay.indexOf(want.slice(0, 60)); if (h >= 0) { const t = hay.indexOf(want.slice(-60), h + 60); if (t >= 0 && t - h < want.length * 1.5) { at = h; end = t + 60; } } }
+  if (at < 0) return null;
+  const r = document.createRange(), [an, ao] = map[at], [bn, bo] = map[end - 1]; r.setStart(an, ao); r.setEnd(bn, bo + 1); return r;
+}
+function highlight(roots: HTMLElement[], quote: string): boolean {
+  const r = findQuote(roots, quote); hlSet('cc-quote', r); if (!r) return false;
+  (r.startContainer.parentElement as HTMLElement | null)?.scrollIntoView({ block: 'center' }); return true;
 }
 const clean = (html: string) => html.replace(/<(script|iframe|object|embed)[\s\S]*?<\/\1>/gi, '').replace(/\son\w+="[^"]*"/gi, '').replace(/href="\s*javascript:[^"]*"/gi, 'href="#"');
 
-export function DocViewer({ c, file, page, quote, onClose, onFile }: { c: Contract; file?: File; page: number; quote: string; onClose: () => void; onFile: (f: File) => void }) {
+export type Pick = { kind: 'date' | 'money' | 'duty'; text: string; page: number };
+export function DocViewer({ c, file, page, quote, onClose, onFile, onAdd }: { c: Contract; file?: File; page: number; quote: string; onClose: () => void; onFile: (f: File) => void; onAdd: (p: Pick) => void }) {
   const box = useRef<HTMLDivElement>(null), [state, setState] = useState<'loading' | 'ready' | 'error'>('loading'), [msg, setMsg] = useState(''), [warn, setWarn] = useState(''), [found, setFound] = useState(true);
+  // Add from selection: the selected text stays highlighted while the side panel is open.
+  const [pick, setPick] = useState<Pick | null>(null);
+  const onUp = () => { const g = getSelection(); if (!g || g.isCollapsed || !box.current?.contains(g.anchorNode)) return; const text = g.toString().replace(/\s+/g, ' ').trim(); if (text.length < 2) return; const r = g.getRangeAt(0).cloneRange(); hlSet('cc-pick', r); const pg = (r.startContainer.parentElement as HTMLElement | null)?.closest<HTMLElement>('.dv-page'); setPick(p => ({ kind: p?.kind ?? 'date', text, page: pg ? +pg.dataset.n! : page })); };
+  const closePick = () => { setPick(null); hlSet('cc-pick', null); getSelection()?.removeAllRanges(); };
   const [pdf, setPdf] = useState<{ doc: any; n: number } | null>(null), [cur, setCur] = useState(page), [zoom, setZoom] = useState(1);
   const ext = (file?.name || c.files[0] || '').split('.').pop()!.toLowerCase();
   // Load the file.
@@ -34,12 +51,12 @@ export function DocViewer({ c, file, page, quote, onClose, onFile }: { c: Contra
     (async () => {
       try {
         if (ext === 'pdf') { const pdfjs = await import('pdfjs-dist'); pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default; const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise; if (!dead) setPdf({ doc, n: doc.numPages }); }
-        else if (ext === 'docx') { const mammoth = await import('mammoth'); const { value } = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() }); if (!dead && box.current) { box.current.innerHTML = `<article class="dv-doc">${clean(value)}</article>`; setFound(highlight(box.current, quote)); } }
-        else if (box.current) { const pre = document.createElement('pre'); pre.className = 'dv-doc'; pre.textContent = await file.text(); box.current.replaceChildren(pre); setFound(highlight(box.current, quote)); }
+        else if (ext === 'docx') { const mammoth = await import('mammoth'); const { value } = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() }); if (!dead && box.current) { box.current.innerHTML = `<article class="dv-doc">${clean(value)}</article>`; if (quote) setFound(highlight([box.current], quote)); } }
+        else if (box.current) { const pre = document.createElement('pre'); pre.className = 'dv-doc'; pre.textContent = await file.text(); box.current.replaceChildren(pre); if (quote) setFound(highlight([box.current], quote)); }
         if (!dead) setState('ready');
       } catch (e) { if (!dead) { setMsg(String((e as Error)?.message || e)); setState('error'); } }
     })();
-    return () => { dead = true; (CSS as unknown as { highlights?: Map<string, object> }).highlights?.delete('cc-quote'); };
+    return () => { dead = true; hlSet('cc-quote', null); hlSet('cc-pick', null); };
   }, [file]);
   // A re-added file: is it the version that was reviewed?
   useEffect(() => {
@@ -50,22 +67,26 @@ export function DocViewer({ c, file, page, quote, onClose, onFile }: { c: Contra
   // Render PDF pages as they scroll into view; the referenced page first.
   useEffect(() => {
     if (!pdf || !box.current) return; const root = box.current; root.replaceChildren(); let dead = false, io: IntersectionObserver | null = null;
-    const done = new Set<number>(), slots: HTMLDivElement[] = [];
-    const render = async (n: number) => {
-      if (done.has(n) || dead) return; done.add(n);
+    const jobs = new Map<number, Promise<void>>(), slots: HTMLDivElement[] = [];
+    // One render per page. Callers share its promise, so a search waits for the text layer instead of
+    // finding an empty page when the scroll observer started rendering it first.
+    const render = (n: number): Promise<void> => { if (!jobs.has(n)) jobs.set(n, draw(n)); return jobs.get(n)!; };
+    const draw = async (n: number) => {
+      if (dead) return;
       const pg = await pdf.doc.getPage(n), base = pg.getViewport({ scale: 1 }), scale = Math.min(2, (Math.min(root.clientWidth - 48, 900) / base.width)) * zoom, vp = pg.getViewport({ scale }), slot = slots[n - 1];
       slot.style.width = `${vp.width}px`; slot.style.height = `${vp.height}px`; slot.style.setProperty('--scale-factor', String(scale)); slot.style.setProperty('--total-scale-factor', String(scale));
       const cv = document.createElement('canvas'), dpr = window.devicePixelRatio || 1; cv.width = Math.floor(vp.width * dpr); cv.height = Math.floor(vp.height * dpr); cv.style.width = `${vp.width}px`; cv.style.height = `${vp.height}px`;
       const tl = document.createElement('div'); tl.className = 'textLayer'; slot.replaceChildren(cv, tl);
       await pg.render({ canvasContext: cv.getContext('2d')!, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined, canvas: cv } as any).promise;
       const pdfjs = await import('pdfjs-dist'); await new pdfjs.TextLayer({ textContentSource: await pg.getTextContent(), container: tl, viewport: vp }).render();
-      if (n === page && !dead) setFound(highlight(tl, quote));
     };
+    // The quote may start on the page before or run onto the next one: render those too, then search all three.
+    const find = async () => { const near = [page - 1, page, page + 1].filter(n => n >= 1 && n <= pdf.n); for (const n of near) await render(n); if (dead || !quote) return; setFound(highlight(near.map(n => slots[n - 1].querySelector<HTMLElement>('.textLayer')).filter((x): x is HTMLElement => !!x), quote)); };
     (async () => {
       const first = await pdf.doc.getPage(1), b = first.getViewport({ scale: 1 }), w = Math.min(root.clientWidth - 48, 900) * zoom, h = w * b.height / b.width;
       for (let n = 1; n <= pdf.n; n++) { const d = document.createElement('div'); d.className = 'dv-page'; d.dataset.n = String(n); d.style.width = `${w}px`; d.style.height = `${h}px`; d.setAttribute('aria-label', `Page ${n}`); root.appendChild(d); slots.push(d); }
       io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) render(+(e.target as HTMLElement).dataset.n!); }), { root, rootMargin: '400px 0px' });
-      slots.forEach(s => io!.observe(s)); slots[page - 1]?.scrollIntoView({ block: 'start' }); setCur(Math.min(page, pdf.n)); await render(Math.min(page, pdf.n));
+      slots.forEach(s => io!.observe(s)); slots[page - 1]?.scrollIntoView({ block: 'start' }); setCur(Math.min(page, pdf.n)); await find();
     })();
     return () => { dead = true; io?.disconnect(); };
   }, [pdf, zoom]);
@@ -80,10 +101,22 @@ export function DocViewer({ c, file, page, quote, onClose, onFile }: { c: Contra
       {pdf && <><button className="ib" onClick={() => go(cur - 1)} aria-label="Previous page"><ChevronLeft size={20} aria-hidden /></button><span className="num" style={{ whiteSpace: 'nowrap' }}>Page {cur} of {pdf.n}</span><button className="ib" onClick={() => go(cur + 1)} aria-label="Next page"><ChevronRight size={20} aria-hidden /></button>
         <button className="ib" onClick={() => setZoom(z => Math.max(0.5, z - 0.25))} aria-label="Zoom out"><ZoomOut size={20} aria-hidden /></button><span className="num faint">{Math.round(zoom * 100)}%</span><button className="ib" onClick={() => setZoom(z => Math.min(2, z + 0.25))} aria-label="Zoom in"><ZoomIn size={20} aria-hidden /></button></>}
     </div>
+    <div className="dv-body">
+    <div className="dv-main">
     {warn && <div className="dv-note" role="status"><TriangleAlert size={18} aria-hidden />{warn}</div>}
     {file && state === 'ready' && !found && <div className="dv-note" role="status">Couldn’t find the exact words here{pdf ? `; showing page ${page}` : ''}.</div>}
     {!file ? <div className="dv-empty"><h2 className="ph">The original file isn’t kept</h2><p className="pp">ContraClear doesn’t store your files. Add <b>{c.files[0] || 'the file'}</b> again to see it here. It stays on this device and is forgotten when you close the tab.</p><label className="b pri" style={{ cursor: 'pointer' }}>Choose the file<input type="file" hidden accept=".pdf,.docx,.txt" onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f); }} /></label></div>
       : state === 'error' ? <div className="dv-empty"><h2 className="ph" role="alert">This file can’t be shown</h2><p className="pp">{msg}</p></div> : null}
-    <div className="dv-scroll" ref={box} onScroll={onScroll} tabIndex={0} aria-busy={state === 'loading'} style={!file || state === 'error' ? { display: 'none' } : undefined} />
+    <div className="dv-scroll" ref={box} onScroll={onScroll} onMouseUp={onUp} onKeyUp={e => e.shiftKey && onUp()} tabIndex={0} aria-busy={state === 'loading'} style={!file || state === 'error' ? { display: 'none' } : undefined} />
+    {file && state === 'ready' && !pick && <div className="dv-tip faint">Select wording to add it for review.</div>}
+    </div>
+    {pick && <aside className="dv-side" aria-label="Add from selection">
+      <div className="sech"><h2>Add for review</h2><button className="ib" onClick={closePick} aria-label="Close"><X size={20} aria-hidden /></button></div>
+      <div className="seg3" role="radiogroup" aria-label="What is it?">{([['date', 'Date'], ['money', '$'], ['duty', 'Other']] as const).map(([k, t]) => <button key={k} role="radio" aria-checked={pick.kind === k} onClick={() => setPick({ ...pick, kind: k })}>{t}</button>)}</div>
+      <span className="faint" style={{ fontSize: 14 }}>Clause · {c.lines ? 'line' : 'page'} {pick.page}. Select other wording to change it.</span>
+      <blockquote className="qt">“{pick.text}”</blockquote>
+      <div className="acts"><button className="b pri" onClick={() => { onAdd(pick); closePick(); }}>Save</button><button className="b q" onClick={closePick}>Cancel</button></div>
+    </aside>}
+    </div>
   </div>;
 }

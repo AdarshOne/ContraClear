@@ -1,4 +1,4 @@
-export type K = 'g' | 'y' | 'o' | 'a' | 'r';
+export type K = 'g' | 'y' | 'o' | 'a' | 'u' | 'r';
 export interface Seg { x: string; q: number; qid: string }
 export interface Para { lead: string; segs: Seg[] }
 export interface Page { n: number; file: string; h: string; paras: Para[] }
@@ -18,6 +18,9 @@ export interface Item {
 }
 export type Cls = 'payment' | 'late' | 'tax' | 'term' | 'renewal' | 'cancel' | 'deadline' | 'notice' | 'insurance' | 'other';
 export interface Fact { cls: Cls; amt?: number; freq?: 'monthly' | 'yearly' | 'once'; iso?: string; days?: number; biz?: boolean; pct?: number; tax?: boolean; methods?: string[] }
+export type DateKind = 'Due' | 'Renewal' | 'Conditional';
+/** Review-panel fields. trigger/condition/action are always exact text from the clause, or empty. */
+export interface Edits { type?: string; dateKind?: DateKind; date?: string; value?: string; who?: string; trigger?: string; condition?: string; action?: string }
 export interface NotFound { t: string; d: string; s: string }
 export interface Tracked { id: number; kind: string; title: string; who: string; rem: string; txt: string; page: number; anchor?: string }
 export interface Contract {
@@ -27,6 +30,8 @@ export interface Contract {
   slim?: boolean;
   /** Document family (stable across versions), this version's hash and its number, from clause anchoring. */
   docId?: string; versionId?: string; version?: number;
+  /** What the user changed on an item in the review panel. */
+  edits?: Record<number, Edits>;
   /** The text was read from a scan by OCR, so wording should be checked carefully. */
   ocr?: boolean;
   /** OCR confidence per page (0–1), for scanned files. */
@@ -39,9 +44,10 @@ export interface Db { contracts: Contract[]; settings: Settings; cpo: Record<str
 export const emptyDb = (): Db => ({ contracts: [], settings: { prov: 'Ontario', rem: '2 weeks and 2 days before', lock: '15 minutes', copies: false, eng: 'device' }, cpo: {}, calPrompt: true, recent: [] });
 export const COL: Record<K, [string, string, string]> = {
   a: ['#A66F00', '#FFF4D6', 'AI check only: please confirm'],
+  u: ['#A66F00', '#FFF4D6', 'Added by you: please confirm'],
   g: ['#1E7B3A', '#EAF5EE', 'Both checks agree'], y: ['#A66F00', '#FFF4D6', 'Checks disagree: please confirm'],
   o: ['#A66F00', '#FFF4D6', 'Rules check only: please confirm'], r: ['#C62828', '#FCE9E8', 'Couldn’t verify'],
 };
 /** Status that drives the UI. One check alone never counts as agreed. */
-export const eff = (it: Item): K => (it.ai === undefined ? (it.k === 'r' ? 'r' : 'o') : it.k);
+export const eff = (it: Item): K => (it.ai === undefined ? (it.k === 'r' || it.k === 'u' ? it.k : 'o') : it.k);
 export const isNeed = (c: Contract, id: number) => { const it = c.items.find(i => i.id === id)!; return c.conf[id] === undefined && !c.dis[id] && !(eff(it) === 'g'); };
