@@ -3,7 +3,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { DocViewer } from './DocViewer';
 import { CondPopup } from './CondPopup';
-import { addPicked, articleOf, clauseOf, dateKindOf, defaultsOf, refOf, sectionOf, splitCondition, typeOf, TYPE_OPTIONS } from '../lib/itemview';
+import { QuoteMarks } from './QuoteMarks';
+import { addPicked, articleOf, clauseOf, dateKindOf, defaultsOf, quoteOf, refOf, sectionOf, splitCondition, typeOf, TYPE_OPTIONS } from '../lib/itemview';
 import { File as FileIcon, Trash2, Sparkles, Eye } from 'lucide-react';
 import { Search, ChevronDown, Download, Lock, Settings as Cog, SearchX, CalendarPlus, CalendarDays, Plus, Calendar, Copy, TextSelect, FileSpreadsheet, FileText, KeyRound, TriangleAlert } from 'lucide-react';
 import type { Contract, DateKind, Db, Edits } from '../lib/types';
@@ -40,11 +41,23 @@ export function Workspace({ fileFor, onFile, onRemove, focus = false, db, setDb,
   const nav = () => needIds.concat(doneIds);
   const hk = useRef('');
   // Review panel: the selected item's editable fields, the item search, and the For Review group.
+  // Resizable side columns: the files list (left) and the selected item (right). Remembered on this device.
+  const saved = (k: string, d: number) => { try { return +(localStorage.getItem(k) || d) || d; } catch { return d; } };
+  const [lw, setLw] = useState(() => saved('cc.lw', 272)), [rw, setRw] = useState(() => saved('cc.rw', 460));
+  const LIM = { l: [200, 480], r: [320, 760] } as const;
+  const sizeTo = (w: 'l' | 'r', px: number) => { const [lo, hi] = LIM[w], v = Math.round(Math.max(lo, Math.min(hi, px))); (w === 'l' ? setLw : setRw)(v); try { localStorage.setItem(w === 'l' ? 'cc.lw' : 'cc.rw', String(v)); } catch { /* storage off */ } };
+  const sizer = (w: 'l' | 'r') => ({ role: 'separator', tabIndex: 0, 'aria-orientation': 'vertical' as const, 'aria-label': w === 'l' ? 'Resize the files list' : 'Resize the item panel', 'aria-valuemin': LIM[w][0], 'aria-valuemax': LIM[w][1], 'aria-valuenow': w === 'l' ? lw : rw,
+    onPointerDown: (e: React.PointerEvent) => { e.preventDefault(); const x0 = e.clientX, w0 = w === 'l' ? lw : rw, el = e.currentTarget as HTMLElement; el.setPointerCapture(e.pointerId); el.classList.add('on');
+      const mv = (m: PointerEvent) => sizeTo(w, w === 'l' ? w0 + m.clientX - x0 : w0 - (m.clientX - x0)); const up = () => { el.classList.remove('on'); el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); }; el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); },
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const d = (e.key === 'ArrowRight' ? 16 : -16) * (w === 'l' ? 1 : -1); sizeTo(w, (w === 'l' ? lw : rw) + d); },
+    onDoubleClick: () => sizeTo(w, w === 'l' ? 272 : 460) });
   const [rq, setRq] = useState(''), [openReview, setOpenReview] = useState(true), [cond, setCond] = useState(false), [askDel, setAskDel] = useState('');
-  const [form, setForm] = useState<ReturnType<typeof defaultsOf> | null>(null), curId = (IT(sel) && !c.dis[sel] ? sel : (needIds[0] ?? order.find(id => !c.dis[id]))) ?? 0;
-  useEffect(() => { const it = IT(curId); setForm(it ? defaultsOf(c, it) : null); setCond(false); }, [curId, c.id, c.conf[curId], c.edits?.[curId]]);
-  const fallback = IT(curId) ? defaultsOf(c, IT(curId)!) : null, formV = form ?? fallback;
-  const setF = (p: Partial<NonNullable<typeof form>>) => setForm(o => ({ ...(o ?? fallback)!, ...p }));
+  type Form = ReturnType<typeof defaultsOf>;
+  // The panel's fields belong to one item (`key`), so switching items never shows the last item's values.
+  const [form, setForm] = useState<{ key: string; v: Form } | null>(null), curId = (IT(sel) && !c.dis[sel] ? sel : (needIds[0] ?? order.find(id => !c.dis[id]))) ?? 0;
+  useEffect(() => { const it = IT(curId); setForm(it ? { key: c.id + ':' + curId, v: defaultsOf(c, it) } : null); setCond(false); }, [curId, c.id, c.conf[curId], c.edits?.[curId]]);
+  const fallback = IT(curId) ? defaultsOf(c, IT(curId)!) : null, formV = form?.key === c.id + ':' + curId ? form.v : fallback;
+  const setF = (p: Partial<Form>) => { const key = c.id + ':' + curId; setForm(o => ({ key, v: { ...(o?.key === key ? o.v : fallback)!, ...p } })); };
   const enter = (id: number) => (e: React.KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); finish(id); } };
   const pickSide = (id: number, j: number) => { const it = IT(id); if (!it?.conf) return; upd(x => ({ ...x, pick: { ...x.pick, [id]: j } })); set({ sel: id }); setF({ value: it.conf[j].v }); };
   // Done: save what's in the panel and move the item to the lower group.
@@ -52,9 +65,9 @@ export function Workspace({ fileFor, onFile, onRemove, focus = false, db, setDb,
     const it = IT(id), f = id === curId ? formV : (it ? defaultsOf(c, it) : null); if (!it || !f || c.dis[id]) return;
     if (it.conf && it.ai !== undefined && c.conf[id] === undefined && c.pick[id] === undefined && f.value === it.value) return say('Pick the right reading first: press 1 or 2.');
     const v = f.value.trim(); if (!v && eff(it) === 'r') { document.getElementById('f-value')?.focus(); return say('Enter what the contract says first.'); }
-    const base = { type: typeOf(it), dateKind: dateKindOf(it), date: it.due, who: it.who }, ed: Edits = { type: f.type, dateKind: f.dateKind, date: f.date, who: f.who, trigger: f.trigger, condition: f.condition, action: f.action };
+    const base = { type: typeOf(it), dateKind: dateKindOf(it), date: it.due, who: it.who }, ed: Edits = { type: f.type, dateKind: f.dateKind, date: f.date, who: f.who, trigger: f.trigger, condition: f.condition, action: f.action, quote: f.quote && f.quote !== it.quote ? f.quote : undefined };
     const picked = it.conf && c.pick[id] !== undefined ? it.conf[c.pick[id]].v : it.value;
-    const changed = v !== picked || (Object.keys(base) as (keyof typeof base)[]).some(k => base[k] !== ed[k]) || !!(f.trigger || f.condition || f.action) && JSON.stringify([f.trigger, f.condition, f.action]) !== JSON.stringify([c.edits?.[id]?.trigger, c.edits?.[id]?.condition, c.edits?.[id]?.action]);
+    const changed = v !== picked || (ed.quote ?? '') !== (c.edits?.[id]?.quote ?? '') || (Object.keys(base) as (keyof typeof base)[]).some(k => base[k] !== ed[k]) || !!(f.trigger || f.condition || f.action) && JSON.stringify([f.trigger, f.condition, f.action]) !== JSON.stringify([c.edits?.[id]?.trigger, c.edits?.[id]?.condition, c.edits?.[id]?.action]);
     const nc = { ...c, conf: { ...c.conf, [id]: { v: v || it.value, how: (changed ? 'edited' : 'confirmed') as 'edited' | 'confirmed' } } }, left = order.filter(x => need(x, nc)), next = left[0] ?? id;
     upd(x => ({ ...x, conf: nc.conf, edits: { ...x.edits, [id]: ed }, hist: log(x, id, changed ? `You changed it (${v || it.value})` : 'You confirmed ' + v) }));
     set({ sel: next }); say(left.length ? `Done. ${left.length} left to review.` : 'All reviewed. You can add your dates to a calendar now.');
@@ -135,12 +148,13 @@ export function Workspace({ fileFor, onFile, onRemove, focus = false, db, setDb,
       <span className="rvk"><KIcon k={k} size={16} /><span className="vh">{c.conf[id] ? (c.conf[id].how === 'edited' ? 'Edited by you' : 'Confirmed by you') : COL[k][2]}</span></span></button>; };
   const detail = (id: number) => {
     const it = IT(id)!, cf = c.conf[id], user = cf !== undefined, pk = c.pick[id], isConf = !!it.conf && it.ai !== undefined && !user, hist = c.hist[id] || [], cl = clauseOf(c, it), f = formV!;
-    const q = cl.at >= 0 ? it.quote : '';
+    const qq = f.quote || it.quote, qa = cl.text.indexOf(qq);
     return <article className="rvx" aria-labelledby={'h' + id}>
       <Chip k={eff(it)} user={user ? (cf.how === 'edited' ? 'Edited by you' : 'Confirmed by you') : undefined} />
       <h2 id={'h' + id}>{it.sentence}</h2>
-      {canPreview(c) ? <button className="ref num" onClick={() => setPv({ page: it.page, quote: it.quote })} title="Open the file at this clause">{refOf(c, it)}</button> : <span className="faint num">{refOf(c, it)}</span>}
-      <blockquote className="qt">“{q ? <>{cl.text.slice(0, cl.at)}<mark>{q}</mark>{cl.text.slice(cl.at + q.length)}</> : cl.text}”</blockquote>
+      {canPreview(c) ? <button className="ref num" onClick={() => setPv({ page: it.page, quote: qq })} title="Open the file at this clause">{refOf(c, it)}</button> : <span className="faint num">{refOf(c, it)}</span>}
+      <blockquote className="qt">“{qa >= 0 ? <QuoteMarks text={cl.text} a={qa} b={qa + qq.length} onChange={(a, b) => setF({ quote: cl.text.slice(a, b) })} /> : cl.text}”</blockquote>
+      {f.quote && f.quote !== it.quote && <button className="lk" style={{ alignSelf: 'flex-start', marginTop: -8 }} onClick={() => setF({ quote: it.quote })}>Reset the quote</button>}
       {isConf && <div className="side" role="radiogroup" aria-label="The two checks disagree. Pick one.">{it.conf!.map((d, j) => <button key={j} className="sd" role="radio" aria-checked={pk === j} style={{ borderColor: pk === j ? '#111' : '#E3E3E3' }} onClick={() => pickSide(id, j)}><span className="faint" style={{ fontSize: 14 }}><kbd>{j + 1}</kbd> {d.by}</span><span className="v num">{d.v}</span><q>{d.quote}</q><span className="num" style={{ fontSize: 14, fontWeight: 600 }}>{d.ref} · {d.note}</span><span style={{ fontSize: 14, fontWeight: 600, textDecoration: 'underline' }}>{pk === j ? 'Chosen' : 'Use this'}</span></button>)}</div>}
       <div className="rvf">
         <label htmlFor="f-type">Type</label><select id="f-type" value={f.type} onChange={e => setF({ type: e.target.value })}>{[...new Set([f.type, ...TYPE_OPTIONS])].map(t => <option key={t}>{t}</option>)}</select>
@@ -191,7 +205,8 @@ export function Workspace({ fileFor, onFile, onRemove, focus = false, db, setDb,
       </div>
     </section>
     </>}
-    <div className="main" style={{ ['--lw' as any]: s.left ? '272px' : '64px' }}>
+    <div className="main" style={{ ['--lw' as any]: lw + 'px', ['--rw' as any]: rw + 'px' }}>
+      <div className="rsz" style={{ left: lw - 5 }} {...sizer('l')} />
       {s.view === 'doc' && <section className="rv" aria-label="Review">
         <div className="rvl">
           <div className="rvsearch"><Search size={18} aria-hidden /><label htmlFor="rvq" className="vh">Search items</label><input id="rvq" value={rq} onChange={e => setRq(e.target.value)} placeholder="Search" autoComplete="off" /></div>
@@ -210,6 +225,7 @@ export function Workspace({ fileFor, onFile, onRemove, focus = false, db, setDb,
           {!focus && (ready && calEvents([c]).length > 0 ? <div style={{ display: 'grid', gap: 8 }}><button className="b" onClick={openCal}><CalendarPlus size={20} aria-hidden />Add dates to my calendar <kbd>C</kbd></button><Nla /></div> : !ready ? <span className="faint num" style={{ fontSize: 14 }}>Review {needIds.length} more to add your dates to a calendar.</span> : null)}
           <span className="faint" style={{ fontSize: 14 }}>↑ ↓ move · ↵ done · E edit · ⌘K search</span>
         </div>
+        <div className="rsz" style={{ right: rw - 5 }} {...sizer('r')} />
         <div className="rvd" aria-live="polite">{cur ? detail(cur) : <p className="mute">Select an item to review it.</p>}</div>
       </section>}
       {s.view === 'list' && <section className="docw lvw" style={{ overflow: 'auto', gridColumn: '2 / 4' }} aria-label="Library list"><div className="lv">
@@ -230,7 +246,7 @@ export function Workspace({ fileFor, onFile, onRemove, focus = false, db, setDb,
       </div></section>}
       <nav className="list" aria-label="Library">
         <div className="lh"><span>Files</span><span className="num">{cs.length}</span></div>
-        <div style={{ display: 'grid', gap: 4 }}>{lib.map(x => { const z = status(x), ext = (x.files[0] || '').split('.').pop()!.toLowerCase(), on = s.view === 'doc' && x.id === c.id; return <div key={x.id} className="flrow"><button className={on ? 'fl on' : 'fl'} aria-current={on || undefined} onClick={() => open(x.id)}><span className="fi" aria-hidden><FileIcon size={30} strokeWidth={1.3} /><i>{ext === 'pdf' ? 'PDF' : ext === 'docx' ? 'W' : 'TXT'}</i></span><span className="fn2"><span className="nm" title={x.files[0] || x.name}>{x.files[0] || x.name}</span><small><s style={{ background: COL[z.k][0] }} />{z.label.replace('to check', 'to review')}{x.version && x.version > 1 ? ` · version ${x.version}` : ''}</small></span></button>{canPreview(x) && <button className="ib fbtn" aria-label={`Open ${x.files[0] || x.name}`} title="Open the file" onClick={() => { const it = x.id === c.id ? IT(curId) : undefined; open(x.id); setPv({ page: it?.page ?? 1, quote: it?.quote ?? '' }); }}><Eye size={18} aria-hidden /></button>}<button className="ib fbtn" aria-label={`Remove ${x.files[0] || x.name}`} title="Remove" onClick={() => setAskDel(x.id)}><Trash2 size={18} aria-hidden /></button></div>; })}</div>
+        <div style={{ display: 'grid', gap: 4 }}>{lib.map(x => { const z = status(x), ext = (x.files[0] || '').split('.').pop()!.toLowerCase(), on = s.view === 'doc' && x.id === c.id; return <div key={x.id} className={on ? 'flrow on' : 'flrow'}><button className="fl" aria-current={on || undefined} onClick={() => open(x.id)}><span className="fi" aria-hidden><FileIcon size={30} strokeWidth={1.3} /><i>{ext === 'pdf' ? 'PDF' : ext === 'docx' ? 'W' : 'TXT'}</i></span><span className="fn2"><span className="nm" title={x.files[0] || x.name}>{x.files[0] || x.name}</span><small><s style={{ background: COL[z.k][0] }} />{z.label.replace('to check', 'to review')}{x.version && x.version > 1 ? ` · version ${x.version}` : ''}</small></span></button><span className="fact">{canPreview(x) && <button className="ib fbtn" aria-label={`Open ${x.files[0] || x.name}`} title="Open the file" onClick={() => { const it = x.id === c.id ? IT(curId) : undefined; open(x.id); setPv({ page: it?.page ?? 1, quote: it ? quoteOf(c, it) : '' }); }}><Eye size={18} aria-hidden /></button>}<button className="ib fbtn" aria-label={`Remove ${x.files[0] || x.name}`} title="Remove" onClick={() => setAskDel(x.id)}><Trash2 size={18} aria-hidden /></button></span></div>; })}</div>
         <button className="fl" style={{ marginTop: 8 }} onClick={onAdd}><span className="fi" aria-hidden><Plus size={22} /></span><span className="fn2">Add files</span></button>
         <div className="fnote"><Lock size={16} aria-hidden /><span>Files stay on this device. <button className="ref" onClick={() => set({ panel: 'files' })}>How it works</button></span></div>
       </nav>

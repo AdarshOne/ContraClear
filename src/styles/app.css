@@ -442,3 +442,25 @@ pre.dv-doc{white-space:pre-wrap;font-family:inherit}
 .fn2{min-width:0}.fn2 .nm{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .flrow .fbtn{flex:none;background:transparent;width:44px;height:44px;color:#444}.flrow .fbtn:hover{background:#F4F4F4}
 .fdel{display:none}
+/* ---- Resizable columns, one-card file rows, quote handles (Dec 2026) ---- */
+.main{position:relative}
+.main>.rv{grid-template-columns:minmax(0,1fr) var(--rw);position:relative}
+.rsz{position:absolute;top:0;bottom:0;width:10px;z-index:5;cursor:col-resize;touch-action:none}
+.rsz::after{content:"";position:absolute;top:0;bottom:0;left:4px;width:2px;background:transparent;transition:background .15s}
+.rsz:hover::after,.rsz.on::after,.rsz:focus-visible::after{background:#111}
+.rsz:focus-visible{outline:none}
+.flrow{display:flex;align-items:center;gap:0;border-radius:14px}
+.flrow:hover,.flrow.on{background:#F4F4F4}
+.flrow .fl,.flrow .fl:hover{background:none;padding-right:4px}
+.fact{display:flex;flex-direction:column;flex:none;padding-right:4px}
+.flrow .fbtn{width:44px;height:44px;border-radius:10px}.flrow .fbtn:hover{background:#E3E3E3}
+.qm mark{position:relative;background:#FFF4D6;color:inherit;border-radius:2px;padding:0 1px}
+.qh{position:relative;display:inline-block;width:14px;margin:0 -7px;height:1.2em;vertical-align:text-bottom;cursor:ew-resize;touch-action:none;z-index:1}
+.qh::before{content:"";position:absolute;left:6px;top:0;bottom:0;width:2px;background:#A66F00}
+.qh::after{content:"";position:absolute;left:1px;width:12px;height:12px;border-radius:50%;background:#A66F00;box-shadow:0 0 0 2px #fff}
+.qh-a::after{top:-10px}.qh-b::after{bottom:-10px}
+.qh:hover::after,.qh.on::after,.qh:focus-visible::after{transform:scale(1.25)}
+.qh:focus-visible{outline:none}.qh:focus-visible::before{width:3px;background:#111}
+.qm.dragging{cursor:ew-resize;user-select:none}
+@media (prefers-reduced-motion:reduce){.rsz::after{transition:none}}
+@media (max-width:900px){.rsz,.qh::after{display:none}.main>.rv{grid-template-columns:1fr}}

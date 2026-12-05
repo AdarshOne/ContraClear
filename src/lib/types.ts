@@ -20,7 +20,7 @@ export type Cls = 'payment' | 'late' | 'tax' | 'term' | 'renewal' | 'cancel' | '
 export interface Fact { cls: Cls; amt?: number; freq?: 'monthly' | 'yearly' | 'once'; iso?: string; days?: number; biz?: boolean; pct?: number; tax?: boolean; methods?: string[] }
 export type DateKind = 'Due' | 'Renewal' | 'Conditional';
 /** Review-panel fields. trigger/condition/action are always exact text from the clause, or empty. */
-export interface Edits { type?: string; dateKind?: DateKind; date?: string; value?: string; who?: string; trigger?: string; condition?: string; action?: string }
+export interface Edits { type?: string; dateKind?: DateKind; date?: string; value?: string; who?: string; trigger?: string; condition?: string; action?: string; /** The quote, when the user moved its ends. */ quote?: string }
 export interface NotFound { t: string; d: string; s: string }
 export interface Tracked { id: number; kind: string; title: string; who: string; rem: string; txt: string; page: number; anchor?: string }
 export interface Contract {

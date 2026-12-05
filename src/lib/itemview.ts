@@ -34,6 +34,8 @@ export function clauseOf(c: Contract, it: Item): { text: string; at: number } {
   for (const p of [c.pages.find(x => x.n === it.page), ...c.pages]) for (const pa of p?.paras ?? []) if (pa.segs.some(s => s.q === it.id)) { const t = paraText(pa); return { text: t, at: t.indexOf(it.quote) }; }
   return { text: it.quote, at: 0 };
 }
+/** The quote as the user last set it, else as read. */
+export const quoteOf = (c: Contract, it: Item) => c.edits?.[it.id]?.quote || it.quote;
 /** Trigger, condition and action as exact phrases from the clause. A part that isn't stated stays empty. */
 export function splitCondition(text: string): { trigger: string; condition: string; action: string } {
   const grab = (re: RegExp) => (text.match(re)?.[0] ?? '').trim().replace(/[,;.]$/, '');
@@ -44,7 +46,7 @@ export function splitCondition(text: string): { trigger: string; condition: stri
   };
 }
 /** The review panel's starting values: the item as read, plus anything the user already changed. */
-export function defaultsOf(c: Contract, it: Item): Required<Omit<Edits, 'trigger' | 'condition' | 'action'>> & Pick<Edits, 'trigger' | 'condition' | 'action'> {
+export function defaultsOf(c: Contract, it: Item): Required<Omit<Edits, 'trigger' | 'condition' | 'action' | 'quote'>> & Pick<Edits, 'trigger' | 'condition' | 'action' | 'quote'> {
   const type = typeOf(it), e = c.edits?.[it.id] ?? {};
   const dateKind = e.dateKind ?? dateKindOf(it, type);
   return { type, dateKind, date: it.due, value: c.conf[it.id]?.v ?? it.value, who: it.who, ...(dateKind === 'Conditional' ? splitCondition(it.quote) : {}), ...e };
