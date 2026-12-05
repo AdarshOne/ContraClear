@@ -464,3 +464,26 @@ pre.dv-doc{white-space:pre-wrap;font-family:inherit}
 .qm.dragging{cursor:ew-resize;user-select:none}
 @media (prefers-reduced-motion:reduce){.rsz::after{transition:none}}
 @media (max-width:900px){.rsz,.qh::after{display:none}.main>.rv{grid-template-columns:1fr}}
+/* ---- Read-only item panel, edit handles in the viewer, grey-bar quote (Dec 2026) ---- */
+.rvtop{display:flex;justify-content:flex-end;margin:-8px 0 16px}.rvtop .b{border-radius:999px;min-height:40px;font-size:14px}
+.rvro{margin:0}.rvro dt{font-size:14px;color:#6B6B6B}.rvro dd{margin:0;font-size:16px}
+.rvx .acts .b:not(.pri){border-radius:999px;min-height:48px;padding:0 20px}
+.eh{position:absolute;z-index:4;width:14px;margin-left:-7px;cursor:ew-resize;touch-action:none}
+.eh::before{content:"";position:absolute;left:6px;top:0;bottom:0;width:2px;background:#A66F00}
+.eh::after{content:"";position:absolute;left:1px;width:12px;height:12px;border-radius:50%;background:#A66F00;box-shadow:0 0 0 2px #fff}
+.eh-a::after{top:-11px}.eh-b::after{bottom:-11px}
+.eh:hover::after,.eh.on::after,.eh:focus-visible::after{transform:scale(1.25)}.eh:focus-visible{outline:none}.eh:focus-visible::before{width:3px;background:#111}
+.dv-page .textLayer ::highlight(cc-quote){background-color:rgba(255,214,102,.55)}
+.ge{flex:1;overflow:auto;padding:32px 24px;display:flex;flex-direction:column;align-items:center;gap:16px}
+.ge>p{max-width:760px}
+.gdoc{background:#fff;max-width:760px;width:100%;padding:40px 48px;border:1px solid #E3E3E3;border-radius:14px;font:400 17px/1.9 "Source Serif 4 Variable","Source Serif 4",Georgia,serif;color:#333}
+.gbar{display:inline-block;height:.7em;margin:0 0 .5em;background:#E3E3E3;border-radius:4px;vertical-align:middle}
+.gbar+.gbar{margin-right:0}
+.gdoc .gbar{display:block}.gdoc .gbar:nth-child(3),.gdoc .qm+.gbar{display:inline-block;margin-right:6px}
+@media (max-width:900px){.gdoc{padding:24px 20px}.eh::after{display:block}}
+.dv-side{width:400px}
+.dv-side .rvf{grid-template-columns:1fr;gap:6px}.dv-side .rvf>label,.dv-side .rvf>span{margin-top:8px}
+.dv-side .rvdate{grid-template-columns:150px minmax(0,1fr)}
+.dv-side .rvcond dl{grid-template-columns:90px 1fr}
+.dv-side .qt{max-height:none}
+.dv-side>*{flex:none}

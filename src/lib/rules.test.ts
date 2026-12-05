@@ -90,3 +90,10 @@ test('an item added from a selection points at its clause', () => {
   expect(it.value).toBe('$2,000,000'); expect(it.ref).toBe('§13.1 · p. 2'); expect(it.k).toBe('u');
   expect(clauseOf(contract, it).text).toContain('Supplier shall maintain');
 });
+import { locate as locateQ } from './fold';
+test('locate finds a quote despite line-break hyphens, spacing and quote styles', () => {
+  const t = 'Agency shall maintain insurance of not less than USD 2,000,000 per occurrence; Client’s policy applies.';
+  const r = locateQ(t, 'insur- ance of not less  than USD 2,000,000'); expect(r && t.slice(...r)).toBe('insurance of not less than USD 2,000,000');
+  const s = locateQ(t, "Client's policy"); expect(s && t.slice(...s)).toBe('Client’s policy');
+  expect(locateQ(t, 'not in here')).toBeNull();
+});

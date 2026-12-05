@@ -2,12 +2,10 @@
 // Ported from design/boards/Workspace1440.dc.html. Everything else is a panel layered on top.
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { DocViewer } from './DocViewer';
-import { CondPopup } from './CondPopup';
-import { QuoteMarks } from './QuoteMarks';
-import { addPicked, articleOf, clauseOf, dateKindOf, defaultsOf, quoteOf, refOf, sectionOf, splitCondition, typeOf, TYPE_OPTIONS } from '../lib/itemview';
+import { addPicked, articleOf, clauseOf, dateKindOf, defaultsOf, quoteOf, refOf, sectionOf, typeOf } from '../lib/itemview';
 import { File as FileIcon, Trash2, Sparkles, Eye } from 'lucide-react';
-import { Search, ChevronDown, Download, Lock, Settings as Cog, SearchX, CalendarPlus, CalendarDays, Plus, Calendar, Copy, TextSelect, FileSpreadsheet, FileText, KeyRound, TriangleAlert } from 'lucide-react';
-import type { Contract, DateKind, Db, Edits } from '../lib/types';
+import { Search, ChevronDown, Download, Lock, Pencil, Upload, Settings as Cog, SearchX, CalendarPlus, CalendarDays, Plus, Calendar, Copy, TextSelect, FileSpreadsheet, FileText, KeyRound, TriangleAlert } from 'lucide-react';
+import type { Contract, Db, Edits } from '../lib/types';
 import { COL, eff, isNeed } from '../lib/types';
 import { download, toCsv, calEvents } from '../lib/exporters';
 import { fmtShort, today } from '../lib/dates';
@@ -28,7 +26,7 @@ export function Workspace({ fileFor, onFile, onRemove, focus = false, db, setDb,
   const [s, setS] = useState({ sel: 0, hov: 0, hq: '', edit: null as null | { id: number; kind: 'edit' | 'wrong' }, editVal: '', cmd: false, q: '', ci: 0, fl: { c: false, d: false }, pop: '' as '' | 'eng' | 'exp', left: true, page: 1, view: (startHome ? 'home' : 'doc') as 'doc' | 'list' | 'home', node: 'all', panel: '' as '' | 'portfolio' | 'settings' | 'cal' | 'files' | 'share' | 'cloud' | 'llm', formula: 0, track: null as Track | null, hint: false, find: false, fq: '', thumbs: false, zoom: 100, sheet: false, showAgreed: false, showNF: false, drag: '', merged: {} as Record<string, boolean> });
   const set = (p: Partial<typeof s>) => setS(o => ({ ...o, ...p }));
   // The built-in viewer for the original document, and the clause-card filter.
-  const [pv, setPv] = useState<{ page: number; quote: string } | null>(null), [, bump] = useState(0);
+  const [pv, setPv] = useState<{ page: number; quote: string; edit?: number } | null>(null), [, bump] = useState(0);
   const canPreview = (x: Contract) => !x.lines && !x.sample;
   const [toast, setToast] = useState<{ m: string; undo?: () => void } | null>(null); const tt = useRef(0);
   const say = (m: string, undo?: () => void) => { clearTimeout(tt.current); setToast({ m, undo }); tt.current = window.setTimeout(() => setToast(null), 5200); };
@@ -51,20 +49,16 @@ export function Workspace({ fileFor, onFile, onRemove, focus = false, db, setDb,
       const mv = (m: PointerEvent) => sizeTo(w, w === 'l' ? w0 + m.clientX - x0 : w0 - (m.clientX - x0)); const up = () => { el.classList.remove('on'); el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); }; el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up); },
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const d = (e.key === 'ArrowRight' ? 16 : -16) * (w === 'l' ? 1 : -1); sizeTo(w, (w === 'l' ? lw : rw) + d); },
     onDoubleClick: () => sizeTo(w, w === 'l' ? 272 : 460) });
-  const [rq, setRq] = useState(''), [openReview, setOpenReview] = useState(true), [cond, setCond] = useState(false), [askDel, setAskDel] = useState('');
-  type Form = ReturnType<typeof defaultsOf>;
+  const [rq, setRq] = useState(''), [openReview, setOpenReview] = useState(true), [askDel, setAskDel] = useState('');
   // The panel's fields belong to one item (`key`), so switching items never shows the last item's values.
-  const [form, setForm] = useState<{ key: string; v: Form } | null>(null), curId = (IT(sel) && !c.dis[sel] ? sel : (needIds[0] ?? order.find(id => !c.dis[id]))) ?? 0;
-  useEffect(() => { const it = IT(curId); setForm(it ? { key: c.id + ':' + curId, v: defaultsOf(c, it) } : null); setCond(false); }, [curId, c.id, c.conf[curId], c.edits?.[curId]]);
-  const fallback = IT(curId) ? defaultsOf(c, IT(curId)!) : null, formV = form?.key === c.id + ':' + curId ? form.v : fallback;
-  const setF = (p: Partial<Form>) => { const key = c.id + ':' + curId; setForm(o => ({ key, v: { ...(o?.key === key ? o.v : fallback)!, ...p } })); };
-  const enter = (id: number) => (e: React.KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); finish(id); } };
-  const pickSide = (id: number, j: number) => { const it = IT(id); if (!it?.conf) return; upd(x => ({ ...x, pick: { ...x.pick, [id]: j } })); set({ sel: id }); setF({ value: it.conf[j].v }); };
+  const curId = (IT(sel) && !c.dis[sel] ? sel : (needIds[0] ?? order.find(id => !c.dis[id]))) ?? 0;
+  const formV = IT(curId) ? defaultsOf(c, IT(curId)!) : null;
+  const pickSide = (id: number, j: number) => { const it = IT(id); if (!it?.conf) return; upd(x => ({ ...x, pick: { ...x.pick, [id]: j } })); set({ sel: id }); };
   // Done: save what's in the panel and move the item to the lower group.
   const finish = (id: number) => {
     const it = IT(id), f = id === curId ? formV : (it ? defaultsOf(c, it) : null); if (!it || !f || c.dis[id]) return;
     if (it.conf && it.ai !== undefined && c.conf[id] === undefined && c.pick[id] === undefined && f.value === it.value) return say('Pick the right reading first: press 1 or 2.');
-    const v = f.value.trim(); if (!v && eff(it) === 'r') { document.getElementById('f-value')?.focus(); return say('Enter what the contract says first.'); }
+    const picked0 = it.conf && c.pick[id] !== undefined ? it.conf[c.pick[id]].v : undefined, v = (picked0 !== undefined && f.value === it.value ? picked0 : f.value).trim(); if (!v && eff(it) === 'r') { openEdit(id); return say('Enter what the contract says first.'); }
     const base = { type: typeOf(it), dateKind: dateKindOf(it), date: it.due, who: it.who }, ed: Edits = { type: f.type, dateKind: f.dateKind, date: f.date, who: f.who, trigger: f.trigger, condition: f.condition, action: f.action, quote: f.quote && f.quote !== it.quote ? f.quote : undefined };
     const picked = it.conf && c.pick[id] !== undefined ? it.conf[c.pick[id]].v : it.value;
     const changed = v !== picked || (ed.quote ?? '') !== (c.edits?.[id]?.quote ?? '') || (Object.keys(base) as (keyof typeof base)[]).some(k => base[k] !== ed[k]) || !!(f.trigger || f.condition || f.action) && JSON.stringify([f.trigger, f.condition, f.action]) !== JSON.stringify([c.edits?.[id]?.trigger, c.edits?.[id]?.condition, c.edits?.[id]?.action]);
@@ -78,7 +72,9 @@ export function Workspace({ fileFor, onFile, onRemove, focus = false, db, setDb,
   const hover = (id: number, qid = '') => { const k = id + ':' + qid; if (hk.current !== k) { hk.current = k; set({ hov: id, hq: qid }); trace(id, qid || undefined); } };
   const log = (x: Contract, id: number, t: string) => ({ ...x.hist, [id]: [...(x.hist[id] || []), `${stamp()} · ${t}`] });
 
-  const startEdit = (id: number) => { set({ sel: id }); setTimeout(() => document.getElementById('f-value')?.focus(), 40); };
+  // Edit opens the original document: the quote is adjusted there, the fields in its side panel.
+  const openEdit = (id: number) => { const it = IT(id); if (!it) return; set({ sel: id }); setPv({ page: it.page, quote: quoteOf(c, it), edit: id }); };
+  const startEdit = openEdit;
   const confirm = (id: number) => finish(id);
   const dismiss = (id: number) => { upd(x => ({ ...x, dis: { ...x.dis, [id]: true }, hist: log(x, id, 'You dismissed it') })); set({ sel: order.find(x => x !== id && need(x)) ?? order.find(x => x !== id && !c.dis[x]) ?? 0 }); say('Dismissed. It stays out of your calendar.', () => { upd(x => { const d = { ...x.dis }; delete d[id]; return { ...x, dis: d }; }); setToast(null); }); };
   const acceptAll = () => { const n = order.filter(id => eff(IT(id)!) === 'g' && !c.dis[id]).length; if (n) upd(x => ({ ...x, accepted: true })); say(n ? `Confirmed the ${n} items both checks agree on.` : 'No items have two agreeing checks yet. Confirm each one yourself, or turn on On-device AI.'); };
@@ -148,25 +144,23 @@ export function Workspace({ fileFor, onFile, onRemove, focus = false, db, setDb,
       <span className="rvk"><KIcon k={k} size={16} /><span className="vh">{c.conf[id] ? (c.conf[id].how === 'edited' ? 'Edited by you' : 'Confirmed by you') : COL[k][2]}</span></span></button>; };
   const detail = (id: number) => {
     const it = IT(id)!, cf = c.conf[id], user = cf !== undefined, pk = c.pick[id], isConf = !!it.conf && it.ai !== undefined && !user, hist = c.hist[id] || [], cl = clauseOf(c, it), f = formV!;
-    const qq = f.quote || it.quote, qa = cl.text.indexOf(qq);
+    const qq = quoteOf(c, it), qa = cl.text.indexOf(qq), val = c.conf[id]?.v ?? f.value;
     return <article className="rvx" aria-labelledby={'h' + id}>
       <Chip k={eff(it)} user={user ? (cf.how === 'edited' ? 'Edited by you' : 'Confirmed by you') : undefined} />
       <h2 id={'h' + id}>{it.sentence}</h2>
       {canPreview(c) ? <button className="ref num" onClick={() => setPv({ page: it.page, quote: qq })} title="Open the file at this clause">{refOf(c, it)}</button> : <span className="faint num">{refOf(c, it)}</span>}
-      <blockquote className="qt">“{qa >= 0 ? <QuoteMarks text={cl.text} a={qa} b={qa + qq.length} onChange={(a, b) => setF({ quote: cl.text.slice(a, b) })} /> : cl.text}”</blockquote>
-      {f.quote && f.quote !== it.quote && <button className="lk" style={{ alignSelf: 'flex-start', marginTop: -8 }} onClick={() => setF({ quote: it.quote })}>Reset the quote</button>}
+      <blockquote className="qt">“{qa >= 0 ? <>{cl.text.slice(0, qa)}<mark>{qq}</mark>{cl.text.slice(qa + qq.length)}</> : <mark>{qq}</mark>}”</blockquote>
       {isConf && <div className="side" role="radiogroup" aria-label="The two checks disagree. Pick one.">{it.conf!.map((d, j) => <button key={j} className="sd" role="radio" aria-checked={pk === j} style={{ borderColor: pk === j ? '#111' : '#E3E3E3' }} onClick={() => pickSide(id, j)}><span className="faint" style={{ fontSize: 14 }}><kbd>{j + 1}</kbd> {d.by}</span><span className="v num">{d.v}</span><q>{d.quote}</q><span className="num" style={{ fontSize: 14, fontWeight: 600 }}>{d.ref} · {d.note}</span><span style={{ fontSize: 14, fontWeight: 600, textDecoration: 'underline' }}>{pk === j ? 'Chosen' : 'Use this'}</span></button>)}</div>}
-      <div className="rvf">
-        <label htmlFor="f-type">Type</label><select id="f-type" value={f.type} onChange={e => setF({ type: e.target.value })}>{[...new Set([f.type, ...TYPE_OPTIONS])].map(t => <option key={t}>{t}</option>)}</select>
-        <label htmlFor="f-date">Date</label><div className="rvdate"><select aria-label="Kind of date" value={f.dateKind} onChange={e => { const dk = e.target.value as DateKind, it = IT(id)!; setF(dk === 'Conditional' && !f.trigger && !f.condition && !f.action ? { dateKind: dk, ...splitCondition(it.quote) } : { dateKind: dk }); }}><option value="Due">Due</option><option value="Renewal">Renewal</option><option value="Conditional">Conditional</option></select><input id="f-date" value={f.date} onChange={e => setF({ date: e.target.value })} placeholder="For example, March 31, 2027" onKeyDown={enter(id)} /></div>
-        {f.dateKind === 'Conditional' && <><span className="faint" style={{ fontSize: 14 }}>Breakdown</span><div className="rvcond"><dl>{(['trigger', 'condition', 'action'] as const).map(k => <Fragment key={k}><dt>{k[0].toUpperCase() + k.slice(1)}</dt><dd className={f[k] ? '' : 'faint'}>{f[k] || 'Not stated'}</dd></Fragment>)}</dl><button className="b" onClick={() => setCond(true)}>Trigger, condition, action</button></div></>}
-        <label htmlFor="f-value">{it.kind === 'money' ? 'Amount' : 'What'}</label><input id="f-value" value={f.value} onChange={e => setF({ value: e.target.value })} placeholder={eff(it) === 'r' ? 'Enter what the contract says' : ''} onKeyDown={enter(id)} />
-        <label htmlFor="f-who">Who</label><input id="f-who" value={f.who} onChange={e => setF({ who: e.target.value })} onKeyDown={enter(id)} />
-      </div>
+      <dl className="rvf rvro">
+        <dt>Type</dt><dd>{f.type}</dd>
+        <dt>Date</dt><dd>{f.dateKind}{f.date ? <span className="num"> · {f.date}</span> : <span className="faint"> · not set</span>}</dd>
+        {f.dateKind === 'Conditional' && (['trigger', 'condition', 'action'] as const).map(k => <Fragment key={k}><dt>{k[0].toUpperCase() + k.slice(1)}</dt><dd className={f[k] ? '' : 'faint'}>{f[k] || 'Not stated'}</dd></Fragment>)}
+        <dt>{it.kind === 'money' ? 'Amount' : 'What'}</dt><dd className={val ? 'num' : 'faint'}>{val || 'Not set'}</dd>
+        <dt>Who</dt><dd>{f.who}</dd>
+      </dl>
       {it.formula && <><button className="ref" aria-expanded={s.formula === id} onClick={() => set({ formula: s.formula === id ? 0 : id })} style={{ alignSelf: 'flex-start', minHeight: 32 }}>{s.formula === id ? 'Hide how' : 'How was this worked out?'}</button>{s.formula === id && <><ol className="fx num">{it.formula.map((t, j) => <li key={j}>{t}</li>)}</ol><Nla>Computed date. Not legal advice. Check the clause before you rely on it.</Nla></>}</>}
-      <div className="acts"><button className="b pri" onClick={() => finish(id)}>Done</button><button className="lk" onClick={() => dismiss(id)}>Dismiss</button></div>
+      <div className="acts"><button className="b pri" onClick={() => finish(id)}>Done</button><button className="b" onClick={() => openEdit(id)}><Pencil size={18} aria-hidden />Edit <kbd>E</kbd></button><button className="lk" onClick={() => dismiss(id)}>Dismiss</button></div>
       {hist.length > 0 && <details><summary className="faint" style={{ cursor: 'pointer', minHeight: 32, fontSize: 14 }}>History ({hist.length})</summary><ul className="hist">{hist.map((h, j) => <li key={j}>{h}</li>)}</ul></details>}
-      {cond && <CondPopup clause={cl.text} init={{ trigger: f.trigger ?? '', condition: f.condition ?? '', action: f.action ?? '' }} onCancel={() => setCond(false)} onSave={p => { setF(p); setCond(false); }} />}
     </article>;
   };
   // Library
@@ -226,7 +220,11 @@ export function Workspace({ fileFor, onFile, onRemove, focus = false, db, setDb,
           <span className="faint" style={{ fontSize: 14 }}>↑ ↓ move · ↵ done · E edit · ⌘K search</span>
         </div>
         <div className="rsz" style={{ right: rw - 5 }} {...sizer('r')} />
-        <div className="rvd" aria-live="polite">{cur ? detail(cur) : <p className="mute">Select an item to review it.</p>}</div>
+        <div className="rvd">
+          {canPreview(c) && <div className="rvtop">{fileFor(c.id) ? <button className="b" onClick={() => setPv({ page: IT(cur)?.page ?? 1, quote: '' })}><FileText size={18} aria-hidden />View all text</button>
+            : <label className="b" style={{ cursor: 'pointer' }}><Upload size={18} aria-hidden />Upload the document to view all text<input type="file" hidden accept=".pdf,.docx,.txt" onChange={e => { const f = e.target.files?.[0]; if (f) { onFile(c.id, f); bump(n => n + 1); setPv({ page: IT(cur)?.page ?? 1, quote: '' }); } e.target.value = ''; }} /></label>}</div>}
+          <div aria-live="polite">{cur ? detail(cur) : <p className="mute">Select an item to review it.</p>}</div>
+        </div>
       </section>}
       {s.view === 'list' && <section className="docw lvw" style={{ overflow: 'auto', gridColumn: '2 / 4' }} aria-label="Library list"><div className="lv">
         <h1 style={{ margin: 0, fontSize: 28, fontWeight: 500 }}>{nk === 'all' ? 'All contracts' : nk.split(':')[1]}</h1>
@@ -269,7 +267,7 @@ export function Workspace({ fileFor, onFile, onRemove, focus = false, db, setDb,
     {s.panel === 'cloud' && <EnginePanel onClose={() => set({ panel: '' })} />}
     {s.panel === 'llm' && <LlmPanel cs={cs} prov={db.settings.prov} onClose={() => set({ panel: '' })} onDone={(next, msg) => { setDb(d => ({ ...d, contracts: d.contracts.map(x => next.find(y => y.id === x.id) || x), settings: { ...d.settings, eng: 'llm' } })); set({ panel: '', sel: 0 }); say(msg); }} />}
     {s.panel === 'share' && <SharePanel onClose={() => set({ panel: '' })} say={say} onImport={(d, mode) => { setDb(o => mode === 'replace' ? d : { ...o, contracts: [...o.contracts, ...d.contracts.filter(x => !o.contracts.some(y => y.id === x.id))] }); if (mode === 'replace' && d.contracts[0]) setActive(d.contracts[0].id); say(mode === 'replace' ? 'Vault replaced with the file.' : 'Merged. Contracts already here were kept as they are.'); }} />}
-    {pv && <DocViewer c={c} file={fileFor(c.id)} page={pv.page} quote={pv.quote} onClose={() => setPv(null)} onFile={f => { onFile(c.id, f); bump(n => n + 1); }} onAdd={p => { const { contract, id } = addPicked(c, p.kind, p.text, p.page); upd(() => contract); set({ sel: id }); setOpenReview(true); say('Added to For Review.'); }} />}
+    {pv && <DocViewer key={(pv.edit ?? 0) + ':' + pv.page + ':' + (fileFor(c.id)?.name ?? '')} c={c} file={fileFor(c.id)} page={pv.page} quote={pv.quote} edit={pv.edit && IT(pv.edit) ? { it: IT(pv.edit)!, init: defaultsOf(c, IT(pv.edit)!), clause: clauseOf(c, IT(pv.edit)!).text, onSave: e => { const id = pv.edit!; upd(x => ({ ...x, edits: { ...x.edits, [id]: e }, hist: log(x, id, 'You edited it') })); setPv(null); say('Saved. Press Done when it’s right.'); } } : undefined} onClose={() => setPv(null)} onFile={f => { onFile(c.id, f); bump(n => n + 1); }} onAdd={p => { const { contract, id } = addPicked(c, p.kind, p.text, p.page); upd(() => contract); set({ sel: id }); setOpenReview(true); say('Added to For Review.'); }} />}
     {askDel && (() => { const x = cs.find(y => y.id === askDel); if (!x) return null; const nm = x.files[0] || x.name; return <Modal label={`Remove ${nm}?`} onClose={() => setAskDel('')} style={{ maxWidth: 460 }}><h2 className="ph" style={{ margin: 0, fontSize: 22 }}>Remove this file?</h2><p className="pp" style={{ margin: 0, overflowWrap: 'anywhere' }}><b>{nm}</b> and its {x.items.length} {x.items.length === 1 ? 'item' : 'items'} will be removed from this device. You can undo for a few seconds.</p><div className="acts"><button className="b pri" onClick={() => { setAskDel(''); removeContract(x.id); }}>Remove</button><button className="b q" onClick={() => setAskDel('')}>Cancel</button></div></Modal>; })()}
     {toast && <div className="toast" role="status">{toast.m}{toast.undo && <button onClick={toast.undo} style={{ marginLeft: 12, background: 'none', border: 0, color: '#fff', textDecoration: 'underline', cursor: 'pointer', fontWeight: 600, minHeight: 32 }}>Undo</button>}</div>}
   </div>;
