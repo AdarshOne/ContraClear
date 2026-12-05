@@ -487,3 +487,5 @@ pre.dv-doc{white-space:pre-wrap;font-family:inherit}
 .dv-side .rvcond dl{grid-template-columns:90px 1fr}
 .dv-side .qt{max-height:none}
 .dv-side>*{flex:none}
+::highlight(cc-all){background-color:#FFF4D6;color:inherit}
+.dv-page .textLayer ::highlight(cc-all){background-color:rgba(255,214,102,.3)}

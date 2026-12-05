@@ -8,7 +8,7 @@ import { readFile } from '../lib/read';
 import { pagesToText, normalizeDoc, buildClauses } from '../anchor';
 
 type HL = { Highlight?: new (...r: Range[]) => object }; type REG = { highlights?: Map<string, object> };
-const hlSet = (name: string, r: Range | null) => { const H = (globalThis as unknown as HL).Highlight, reg = (CSS as unknown as REG).highlights; if (!H || !reg) return; if (r) reg.set(name, new H(r)); else reg.delete(name); };
+const hlSet = (name: string, r: Range | null | Range[]) => { const H = (globalThis as unknown as HL).Highlight, reg = (CSS as unknown as REG).highlights; if (!H || !reg) return; const rs = Array.isArray(r) ? r : r ? [r] : []; if (rs.length) reg.set(name, new H(...rs)); else reg.delete(name); };
 import { SKIP, fold, foldAll, locate } from '../lib/fold';
 import type { Edits, Item } from '../lib/types';
 import { EditPanel, type Form } from './EditPanel';
@@ -50,7 +50,8 @@ const clean = (html: string) => html.replace(/<(script|iframe|object|embed)[\s\S
 
 export type Pick = { kind: 'date' | 'money' | 'duty'; text: string; page: number };
 export type EditReq = { it: Item; init: Form; clause: string; onSave: (e: Edits) => void };
-export function DocViewer({ c, file, page, quote, onClose, onFile, onAdd, edit }: { c: Contract; file?: File; page: number; quote: string; onClose: () => void; onFile: (f: File) => void; onAdd: (p: Pick) => void; edit?: EditReq }) {
+export type AllQuote = { id: number; quote: string; page: number };
+export function DocViewer({ c, file, page, quote, onClose, onFile, onAdd, edit, all, onOpenItem, onCancelEdit }: { c: Contract; file?: File; page: number; quote: string; onClose: () => void; onFile: (f: File) => void; onAdd: (p: Pick) => void; edit?: EditReq; /** View all text: every item's quote highlighted; clicking one opens it for editing. */ all?: AllQuote[]; onOpenItem?: (id: number) => void; onCancelEdit?: () => void }) {
   const box = useRef<HTMLDivElement>(null), [state, setState] = useState<'loading' | 'ready' | 'error'>('loading'), [msg, setMsg] = useState(''), [warn, setWarn] = useState(''), [found, setFound0] = useState(true);
   // Edit mode: the quote's range in the document, with a handle at each end.
   const main = useRef<HTMLDivElement>(null), rng = useRef<Range | null>(null), [q, setQ] = useState(quote), [hp, setHp] = useState<null | { a: [number, number, number]; b: [number, number, number] }>(null), [drag, setDrag] = useState<'' | 'a' | 'b'>(''), [askFile, setAskFile] = useState(false);
@@ -68,6 +69,12 @@ export function DocViewer({ c, file, page, quote, onClose, onFile, onAdd, edit }
       else { if (which === 'a') { while (j > 0 && !S(j - 1)) j--; while (j > 0 && S(j - 1)) j--; } else { while (j > 0 && S(j - 1)) j--; while (j > 0 && !S(j - 1)) j--; } }
       if (j !== off && j > 0 && j < d.length) return moveTo(which, node, j, false); }
     const g = getSelection() as Selection & { modify?: (a: string, d: string, g: string) => void }; if (!g?.modify) return; g.collapse(node, off); g.modify('move', right ? 'forward' : 'backward', 'word'); const n = g.focusNode, o = g.focusOffset; g.removeAllRanges(); if (n) moveTo(which, n, o, false); };
+  // Pages ready to search: `near(page)` renders the page and its neighbours and returns their text roots. `gen` changes when the layout is rebuilt.
+  const near = useRef<((pg: number) => Promise<HTMLElement[]>) | null>(null), [gen, setGen] = useState(0), allR = useRef<{ id: number; r: Range }[]>([]);
+  // Click a highlighted quote (View all text) to open it.
+  const hitAt = (x: number, y: number) => { const cp = caretAt(x, y); if (!cp) return null; return allR.current.find(({ r }) => { try { return r.isPointInRange(cp.offsetNode, cp.offset); } catch { return false; } })?.id ?? null; };
+  const onClickDoc = (e: React.MouseEvent) => { if (!all || !onOpenItem || drag || !getSelection()?.isCollapsed) return; const id = hitAt(e.clientX, e.clientY); if (id !== null) onOpenItem(id); };
+  const lastMove = useRef(0); const onMoveDoc = (e: React.MouseEvent) => { if (!all || !box.current || Date.now() - lastMove.current < 60) return; lastMove.current = Date.now(); box.current.style.cursor = hitAt(e.clientX, e.clientY) !== null ? 'pointer' : ''; };
   // Add from selection: the selected text stays highlighted while the side panel is open.
   const [pick, setPick] = useState<Pick | null>(null);
   const onUp = () => { if (edit) return; const g = getSelection(); if (!g || g.isCollapsed || !box.current?.contains(g.anchorNode)) return; const r = g.getRangeAt(0).cloneRange(); toWords(r); const text = textOf(r); if (text.length < 2) return; hlSet('cc-pick', r); const pg = (r.startContainer.parentElement as HTMLElement | null)?.closest<HTMLElement>('.dv-page'); setPick(p => ({ kind: p?.kind ?? 'date', text, page: pg ? +pg.dataset.n! : page })); };
@@ -80,12 +87,12 @@ export function DocViewer({ c, file, page, quote, onClose, onFile, onAdd, edit }
     (async () => {
       try {
         if (ext === 'pdf') { const pdfjs = await import('pdfjs-dist'); pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default; const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise; if (!dead) setPdf({ doc, n: doc.numPages }); }
-        else if (ext === 'docx') { const mammoth = await import('mammoth'); const { value } = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() }); if (!dead && box.current) { box.current.innerHTML = `<article class="dv-doc">${clean(value)}</article>`; if (quote) setFound(highlight([box.current], quote)); } }
-        else if (box.current) { const pre = document.createElement('pre'); pre.className = 'dv-doc'; pre.textContent = await file.text(); box.current.replaceChildren(pre); if (quote) setFound(highlight([box.current], quote)); }
+        else if (ext === 'docx') { const mammoth = await import('mammoth'); const { value } = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() }); if (!dead && box.current) { box.current.innerHTML = `<article class="dv-doc">${clean(value)}</article>`; near.current = async () => [box.current!]; setGen(g => g + 1); } }
+        else if (box.current) { const pre = document.createElement('pre'); pre.className = 'dv-doc'; pre.textContent = await file.text(); box.current.replaceChildren(pre); near.current = async () => [box.current!]; setGen(g => g + 1); }
         if (!dead) setState('ready');
       } catch (e) { if (!dead) { setMsg(String((e as Error)?.message || e)); setState('error'); } }
     })();
-    return () => { dead = true; hlSet('cc-quote', null); hlSet('cc-pick', null); };
+    return () => { dead = true; hlSet('cc-quote', null); hlSet('cc-pick', null); hlSet('cc-all', null); };
   }, [file]);
   // A re-added file: is it the version that was reviewed?
   useEffect(() => {
@@ -109,20 +116,38 @@ export function DocViewer({ c, file, page, quote, onClose, onFile, onAdd, edit }
       await pg.render({ canvasContext: cv.getContext('2d')!, viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : undefined, canvas: cv } as any).promise;
       const pdfjs = await import('pdfjs-dist'); await new pdfjs.TextLayer({ textContentSource: await pg.getTextContent(), container: tl, viewport: vp }).render();
     };
-    // The quote may start on the page before or run onto the next one: render those too, then search all three.
-    const find = async () => { const near = [page - 1, page, page + 1].filter(n => n >= 1 && n <= pdf.n); for (const n of near) await render(n); if (dead || !quote) return; setFound(highlight(near.map(n => slots[n - 1].querySelector<HTMLElement>('.textLayer')).filter((x): x is HTMLElement => !!x), quote)); };
+    // The quote may start on the page before or run onto the next one: render those too, and search all three.
+    near.current = async (pg: number) => { const ns = [pg - 1, pg, pg + 1].filter(n => n >= 1 && n <= pdf.n); for (const n of ns) await render(n); return ns.map(n => slots[n - 1].querySelector<HTMLElement>('.textLayer')).filter((x): x is HTMLElement => !!x); };
     (async () => {
       const first = await pdf.doc.getPage(1), b = first.getViewport({ scale: 1 }), w = Math.min(root.clientWidth - 48, 900) * zoom, h = w * b.height / b.width;
       for (let n = 1; n <= pdf.n; n++) { const d = document.createElement('div'); d.className = 'dv-page'; d.dataset.n = String(n); d.style.width = `${w}px`; d.style.height = `${h}px`; d.setAttribute('aria-label', `Page ${n}`); root.appendChild(d); slots.push(d); }
       io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) render(+(e.target as HTMLElement).dataset.n!); }), { root, rootMargin: '400px 0px' });
-      slots.forEach(s => io!.observe(s)); slots[page - 1]?.scrollIntoView({ block: 'start' }); setCur(Math.min(page, pdf.n)); await find();
+      slots.forEach(s => io!.observe(s)); slots[page - 1]?.scrollIntoView({ block: 'start' }); setCur(Math.min(page, pdf.n)); if (!dead) setGen(g => g + 1);
     })();
     return () => { dead = true; io?.disconnect(); };
   }, [pdf, zoom]);
+  // Highlight this quote (and, in edit mode, put the handles on it). Runs again when another item is opened.
+  useEffect(() => {
+    if (!gen || !near.current) return; let dead = false; setQ(quote); setPick(null); hlSet('cc-pick', null);
+    (async () => { const roots = await near.current!(page); if (dead) return;
+      if (!quote) { hlSet('cc-quote', null); rng.current = null; setHp(null); setFound0(true); return; }
+      setFound(highlight(roots, quote)); })();
+    return () => { dead = true; };
+  }, [gen, page, quote, edit?.it.id]);
+  // View all text: every item's quote, except the one being edited.
+  const allKey = (all || []).map(x => x.id + ':' + x.quote).join('|');
+  useEffect(() => {
+    if (!gen || !near.current || !all) { hlSet('cc-all', null); allR.current = []; return; } let dead = false;
+    (async () => { const out: { id: number; r: Range }[] = [];
+      for (const x of all) { if (x.id === edit?.it.id) continue; const r = findQuote(await near.current!(x.page), x.quote); if (dead) return; if (r) out.push({ id: x.id, r }); }
+      allR.current = out; hlSet('cc-all', out.map(o => o.r)); })();
+    return () => { dead = true; };
+  }, [gen, allKey, edit?.it.id]);
   // The page shown in the counter is the one crossing the middle of the view.
   const onScroll = () => { const r = box.current; if (!r) return; if (edit) place(); const mid = r.getBoundingClientRect().top + r.clientHeight / 2; for (const el of r.querySelectorAll<HTMLElement>('.dv-page')) { const b = el.getBoundingClientRect(); if (b.top <= mid && b.bottom >= mid) { setCur(+el.dataset.n!); break; } } };
   const go = (n: number) => { const el = box.current?.querySelector<HTMLElement>(`.dv-page[data-n="${n}"]`); el?.scrollIntoView({ block: 'start' }); };
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }; addEventListener('keydown', k, true); return () => removeEventListener('keydown', k, true); }, []);
+  const esc = useRef(onClose); esc.current = edit && onCancelEdit ? onCancelEdit : onClose;
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); esc.current(); } }; addEventListener('keydown', k, true); return () => removeEventListener('keydown', k, true); }, []);
   return <div className="dv" role="dialog" aria-modal="true" aria-label={`Preview of ${c.files[0] || c.name}`}>
     <div className="dv-bar">
       <button className="ib" onClick={onClose} aria-label="Close preview" autoFocus><X size={20} aria-hidden /></button>
@@ -133,15 +158,15 @@ export function DocViewer({ c, file, page, quote, onClose, onFile, onAdd, edit }
     <div className="dv-body">
     <div className="dv-main" ref={main}>
     {warn && <div className="dv-note" role="status"><TriangleAlert size={18} aria-hidden />{warn}</div>}
-    {file && state === 'ready' && !found && <div className="dv-note" role="status">Couldn’t find the exact words here{pdf ? `; showing page ${page}` : ''}.</div>}
+    {file && state === 'ready' && !found && quote && <div className="dv-note" role="status">Couldn’t find the exact words here{pdf ? `; showing page ${page}` : ''}.</div>}
     {!file && edit ? <GreyEdit quote={edit.it.quote} cur={q} onChange={setQ} onBeyond={() => setAskFile(true)} name={c.files[0] || 'the file'} canAdd={!c.sample && !c.lines} onFile={onFile} />
     : !file ? <div className="dv-empty"><h2 className="ph">The original file isn’t kept</h2><p className="pp">ContraClear doesn’t store your files. Add <b>{c.files[0] || 'the file'}</b> again to see it here. It stays on this device and is forgotten when you close the tab.</p><label className="b pri" style={{ cursor: 'pointer' }}>Choose the file<input type="file" hidden accept=".pdf,.docx,.txt" onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f); }} /></label></div>
       : state === 'error' ? <div className="dv-empty"><h2 className="ph" role="alert">This file can’t be shown</h2><p className="pp">{msg}</p></div> : null}
-    <div className="dv-scroll" ref={box} onScroll={onScroll} onMouseUp={onUp} onKeyUp={e => e.shiftKey && onUp()} tabIndex={0} aria-busy={state === 'loading'} style={!file || state === 'error' ? { display: 'none' } : undefined} />
-    {file && state === 'ready' && !pick && !edit && <div className="dv-tip faint">Select wording to add it for review.</div>}
+    <div className="dv-scroll" ref={box} onScroll={onScroll} onMouseUp={onUp} onClick={onClickDoc} onMouseMove={onMoveDoc} onKeyUp={e => e.shiftKey && onUp()} tabIndex={0} aria-busy={state === 'loading'} style={!file || state === 'error' ? { display: 'none' } : undefined} />
+    {file && state === 'ready' && !pick && !edit && <div className="dv-tip faint">{all ? 'Click a highlighted quote to open it, or select wording to add it for review.' : 'Select wording to add it for review.'}</div>}
     {edit && file && hp && (['a', 'b'] as const).map(w => <span key={w} className={'eh eh-' + w + (drag === w ? ' on' : '')} style={{ left: hp[w][0], top: hp[w][1], height: hp[w][2] }} role="slider" tabIndex={0} aria-label={w === 'a' ? 'Start of the quote' : 'End of the quote'} aria-valuetext={q.slice(0, 40)} onPointerDown={hDown(w)} onPointerMove={hMove} onPointerUp={() => setDrag('')} onPointerCancel={() => setDrag('')} onKeyDown={hKey(w)} />)}
     </div>
-    {edit && <EditPanel it={edit.it} init={edit.init} clause={edit.clause} quote={q} onSave={edit.onSave} onCancel={onClose} />}
+    {edit && <EditPanel it={edit.it} init={edit.init} clause={edit.clause} quote={q} onSave={edit.onSave} onCancel={onCancelEdit ?? onClose} />}
     {askFile && <Modal label="Re-upload the document" onClose={() => setAskFile(false)} style={{ maxWidth: 460 }}><h2 className="ph" style={{ margin: 0, fontSize: 22 }}>Re-upload the document to expand the quote</h2><p className="pp" style={{ margin: 0 }}>ContraClear doesn’t keep your files, so only the quote itself is here. {c.sample || c.lines ? 'This contract has no original file to add.' : <>Add <b>{c.files[0] || 'the file'}</b> again to see the words around it. It stays on this device.</>}</p><div className="acts">{!c.sample && !c.lines && <label className="b pri" style={{ cursor: 'pointer' }}>Choose the file<input type="file" hidden accept=".pdf,.docx,.txt" onChange={e => { const f = e.target.files?.[0]; if (f) { setAskFile(false); onFile(f); } }} /></label>}<button className="b q" onClick={() => setAskFile(false)}>{c.sample || c.lines ? 'OK' : 'Cancel'}</button></div></Modal>}
     {pick && <aside className="dv-side" aria-label="Add from selection">
       <div className="sech"><h2>Add for review</h2><button className="ib" onClick={closePick} aria-label="Close"><X size={20} aria-hidden /></button></div>
