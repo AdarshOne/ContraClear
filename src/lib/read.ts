@@ -9,7 +9,8 @@ export const looksReadable = (name: string) => ['pdf', 'docx', 'txt'].includes(e
 const isFrench = (t: string) => { const s = ' ' + t.slice(0, 6000).toLowerCase() + ' '; const c = (w: string[]) => w.reduce((n, x) => n + s.split(x).length - 1, 0); return c([' le ', ' la ', ' les ', ' des ', ' et ', ' du ', ' une ', ' est ']) > 1.5 * c([' the ', ' and ', ' of ', ' to ', ' shall ', ' is ']) + 5; };
 const heading = (paras: string[], n: number) => { const h = paras.find(p => p.length < 70 && !/[.;]$/.test(p)); return h || (paras[0] ? paras[0].replace(/^(\d+(?:\.\d+)*\.?\s+[^.]{0,40}).*$/s, '$1') : `Page ${n}`); };
 
-async function readPdf(file: File, password?: string, ocr?: (s: string) => void): Promise<RawPage[]> {
+export interface Live { onPages?: (raw: RawPage[], of: number) => void; signal?: AbortSignal }
+async function readPdf(file: File, password?: string, ocr?: (s: string) => void, live: Live = {}): Promise<RawPage[]> {
   const pdfjs = await import('pdfjs-dist');
   pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
   let doc;
@@ -30,10 +31,14 @@ async function readPdf(file: File, password?: string, ocr?: (s: string) => void)
     if (!ocr) throw new ReadError('scan', String(doc.numPages));
     if (doc.numPages > OCR_MAX) throw new ReadError('pages', `${doc.numPages} scanned`);
     const { ocrPages } = await import('./ocr');
-    let pages: Awaited<ReturnType<typeof ocrPages>>; try { pages = await ocrPages(doc, ocr); } catch (e: any) { throw new ReadError('ocr', String(e?.message || e).split('\n')[0].slice(0, 160)); }
+    const toRaw = (p: { paras: string[]; quality: number }, n: number): RawPage => { const h = heading(p.paras, n); return { n, file: file.name, h, paras: p.paras.filter(x => x !== h), quality: p.quality }; };
+    // Pages finish out of order; hand on the run of pages from page 1 that is complete, so clauses show up while the rest are read.
+    const got: (RawPage | undefined)[] = []; let shown = 0;
+    const onPage = (n: number, p: { paras: string[]; quality: number }) => { got[n - 1] = toRaw(p, n); let k = shown; while (got[k]) k++; if (k > shown) { shown = k; live.onPages?.(got.slice(0, k) as RawPage[], doc.numPages); } };
+    let pages: Awaited<ReturnType<typeof ocrPages>>; try { pages = await ocrPages(doc, ocr, onPage, live.signal); } catch (e: any) { if (e?.name === 'AbortError') throw e; throw new ReadError('ocr', String(e?.message || e).split('\n')[0].slice(0, 160)); }
     if (pages.every(p => !p.paras.length)) throw new ReadError('damaged');
     console.info('[ContraClear] OCR ms per page:', pages.map(p => p.ms).join(', '));
-    return pages.map((p, i) => { const h = heading(p.paras, i + 1); return { n: i + 1, file: file.name, h, paras: p.paras.filter(x => x !== h), quality: p.quality }; });
+    return pages.map((p, i) => toRaw(p, i + 1));
   }
   return out;
 }
@@ -47,13 +52,13 @@ export function pagesFromText(text: string, file: string, per = 2600): RawPage[]
 /** Pasted text has no pages, so each paragraph is a numbered line. */
 export const linesFromText = (text: string): RawPage[] => text.replace(/\r/g, '').split(/\n+/).map(s => s.trim()).filter(Boolean).map((p, i) => ({ n: i + 1, file: 'Pasted text', h: '', paras: [p] }));
 
-export async function readFile(file: File, password?: string, ocr?: (s: string) => void): Promise<RawPage[]> {
+export async function readFile(file: File, password?: string, ocr?: (s: string) => void, live?: Live): Promise<RawPage[]> {
   const e = ext(file.name);
   if (e === 'doc') throw new ReadError('doc');
   if (!looksReadable(file.name)) throw new ReadError('type', e ? '.' + e : 'this kind of');
   if (file.size > MAX_MB * 1048576) throw new ReadError('big', String(Math.round(file.size / 1048576)));
   let raw: RawPage[];
-  if (e === 'pdf') raw = await readPdf(file, password, ocr);
+  if (e === 'pdf') raw = await readPdf(file, password, ocr, live);
   else if (e === 'docx') { try { const mammoth = await import('mammoth'); raw = pagesFromText((await mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() })).value, file.name); } catch { throw new ReadError('damaged'); } }
   else raw = pagesFromText(await file.text(), file.name);
   if (!raw.length) throw new ReadError('damaged');

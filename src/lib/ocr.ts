@@ -41,32 +41,38 @@ export function assemble(lines: Line[], regions: Region[]): string[] {
 let layout: Worker | null = null, seq = 0; const waiting = new Map<number, (m: any) => void>(); let onLoad: ((mb: number, of: number) => void) | null = null;
 function lw() { if (layout) return layout; layout = new Worker(new URL('./layout.worker.ts', import.meta.url), { type: 'module' }); layout.onmessage = e => { const m = e.data; if (m.type === 'progress') return onLoad?.(m.mb, m.of); waiting.get(m.id)?.(m); waiting.delete(m.id); }; return layout; }
 const ask = (msg: any, transfer: Transferable[] = []) => new Promise<any>((res, rej) => { const id = ++seq; waiting.set(id, m => m.type === 'error' ? rej(new Error(m.message)) : res(m)); lw().postMessage({ ...msg, id }, transfer); });
-let paddle: any = null;
-async function text() {
-  if (paddle) return paddle;
+// A small pool of text readers, each in its own worker, so pages are read in parallel (single-threaded WebAssembly each).
+export const LANES = Number(typeof location === 'object' && new URLSearchParams(location.search).get('lanes')) || Math.max(1, Math.min(3, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
+const pool: Promise<any>[] = [];
+function text(i: number) { return pool[i] ??= make().catch(e => { delete pool[i]; throw e; }); }
+async function make() {
   const { PaddleOCR } = await import('@paddleocr/paddleocr-js'); const base = `${location.origin}${import.meta.env.BASE_URL}ocr-models/`;
-  paddle = await PaddleOCR.create({ worker: true, textDetectionModelName: 'PP-OCRv6_small_det', textDetectionModelAsset: { url: base + 'PP-OCRv6_small_det_onnx_infer.tar' }, textRecognitionModelName: 'PP-OCRv6_small_rec', textRecognitionModelAsset: { url: base + 'PP-OCRv6_small_rec_onnx_infer.tar' }, // WebAssembly: ONNX Runtime's WebGPU backend can't yet run these models (MaxPool with ceil_mode).
+  return PaddleOCR.create({ worker: true, textDetectionModelName: 'PP-OCRv6_small_det', textDetectionModelAsset: { url: base + 'PP-OCRv6_small_det_onnx_infer.tar' }, textRecognitionModelName: 'PP-OCRv6_small_rec', textRecognitionModelAsset: { url: base + 'PP-OCRv6_small_rec_onnx_infer.tar' }, // WebAssembly: ONNX Runtime's WebGPU backend can't yet run these models (MaxPool with ceil_mode).
     ortOptions: { backend: 'wasm', wasmPaths: `https://cdn.jsdelivr.net/npm/onnxruntime-web@${__ORT_VERSION__}/dist/`, numThreads: 1 } } as any);
-  return paddle;
 }
 declare const __ORT_VERSION__: string;
 export interface OcrPage { paras: string[]; quality: number; ms: number }
-/** Read every page of an open PDF.js document. `note` reports progress for the processing screen. */
-export async function ocrPages(doc: any, note: (s: string) => void): Promise<OcrPage[]> {
+/** Read every page of an open PDF.js document, several pages at a time. `note` reports progress; `onPage` gets each page as it finishes. */
+export async function ocrPages(doc: any, note: (s: string) => void, onPage?: (n: number, p: OcrPage) => void, signal?: AbortSignal): Promise<OcrPage[]> {
   onLoad = (mb, of) => note(`Getting the scan reader ready: ${Math.round(mb)} of ${Math.round(of)} MB. This happens once.`);
-  note('Getting the scan reader ready…'); const [ocr] = await Promise.all([text(), ask({ type: 'load' })]); onLoad = null;
-  const out: OcrPage[] = [];
-  for (let n = 1; n <= doc.numPages; n++) {
-    note(`Reading scanned page ${n} of ${doc.numPages} on this device…`); const t0 = performance.now();
+  const N = doc.numPages, lanes = Math.min(LANES, N);
+  note('Getting the scan reader ready…'); await Promise.all([text(0), ask({ type: 'load' })]); onLoad = null;
+  const out: OcrPage[] = new Array(N); let next = 1, done = 0;
+  const one = async (lane: number, n: number) => {
+    const t0 = performance.now(), ocr = await text(lane);
     const page = await doc.getPage(n), vp = page.getViewport({ scale: Math.min(3, 1700 / page.getViewport({ scale: 1 }).width) });
     const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
     const ctx = cv.getContext('2d', { willReadFrequently: true })!; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
-    await page.render({ canvasContext: ctx, viewport: vp, canvas: cv } as any).promise;
-    const img = ctx.getImageData(0, 0, cv.width, cv.height), copy = new Uint8ClampedArray(img.data);
+    await page.render({ canvasContext: ctx, viewport: vp, canvas: cv } as any).promise; page.cleanup();
+    const img = ctx.getImageData(0, 0, cv.width, cv.height), copy = new Uint8ClampedArray(img.data); cv.width = cv.height = 0;
     const [res, lay] = await Promise.all([ocr.predict(img), ask({ type: 'page', data: copy.buffer, w: img.width, h: img.height }, [copy.buffer])]);
     const lines: Line[] = (res[0]?.items || []).map((it: any) => { const xs = it.poly.map((p: number[]) => p[0]), ys = it.poly.map((p: number[]) => p[1]); return { text: it.text, score: it.score, x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys) }; });
     const chars = lines.reduce((s, l) => s + l.text.length, 0);
-    out.push({ paras: assemble(lines, lay.regions), quality: chars ? lines.reduce((s, l) => s + l.score * l.text.length, 0) / chars : 0, ms: Math.round(performance.now() - t0) });
-  }
+    return { paras: assemble(lines, lay.regions), quality: chars ? lines.reduce((s, l) => s + l.score * l.text.length, 0) / chars : 0, ms: Math.round(performance.now() - t0) };
+  };
+  note(`Reading ${N} scanned ${N === 1 ? 'page' : 'pages'} on this device${lanes > 1 ? `, ${lanes} at a time` : ''}…`);
+  await Promise.all(Array.from({ length: lanes }, async (_, lane) => {
+    while (next <= N) { if (signal?.aborted) throw new DOMException('cancelled', 'AbortError'); const n = next++; out[n - 1] = await one(lane, n); done++; note(`Read ${done} of ${N} scanned pages on this device…`); onPage?.(n, out[n - 1]); }
+  }));
   return out;
 }

@@ -56,7 +56,7 @@ export function Workspace({ fileFor, onFile, onRemove, focus = false, db, setDb,
   const pickSide = (id: number, j: number) => { const it = IT(id); if (!it?.conf) return; upd(x => ({ ...x, pick: { ...x.pick, [id]: j } })); set({ sel: id }); };
   // Done: save what's in the panel and move the item to the lower group.
   const finish = (id: number) => {
-    const it = IT(id), f = id === curId ? formV : (it ? defaultsOf(c, it) : null); if (!it || !f || c.dis[id]) return;
+    const it = IT(id), f = id === curId ? formV : (it ? defaultsOf(c, it) : null); if (!it || !f || c.dis[id] || c.scanning) return;
     if (it.conf && it.ai !== undefined && c.conf[id] === undefined && c.pick[id] === undefined && f.value === it.value) return say('Pick the right reading first: press 1 or 2.');
     const picked0 = it.conf && c.pick[id] !== undefined ? it.conf[c.pick[id]].v : undefined, v = (picked0 !== undefined && f.value === it.value ? picked0 : f.value).trim(); if (!v && eff(it) === 'r') { openEdit(id); return say('Enter what the contract says first.'); }
     const base = { type: typeOf(it), dateKind: dateKindOf(it), date: it.due, who: it.who }, ed: Edits = { type: f.type, dateKind: f.dateKind, date: f.date, who: f.who, trigger: f.trigger, condition: f.condition, action: f.action, quote: f.quote && f.quote !== it.quote ? f.quote : undefined };
@@ -73,7 +73,7 @@ export function Workspace({ fileFor, onFile, onRemove, focus = false, db, setDb,
   const log = (x: Contract, id: number, t: string) => ({ ...x.hist, [id]: [...(x.hist[id] || []), `${stamp()} · ${t}`] });
 
   // Edit opens the original document: the quote is adjusted there, the fields in its side panel.
-  const openEdit = (id: number) => { const it = IT(id); if (!it) return; set({ sel: id }); setPv({ page: it.page, quote: quoteOf(c, it), edit: id }); };
+  const openEdit = (id: number) => { const it = IT(id); if (!it || c.scanning) return; set({ sel: id }); setPv({ page: it.page, quote: quoteOf(c, it), edit: id }); };
   const startEdit = openEdit;
   const confirm = (id: number) => finish(id);
   const dismiss = (id: number) => { upd(x => ({ ...x, dis: { ...x.dis, [id]: true }, hist: log(x, id, 'You dismissed it') })); set({ sel: order.find(x => x !== id && need(x)) ?? order.find(x => x !== id && !c.dis[x]) ?? 0 }); say('Dismissed. It stays out of your calendar.', () => { upd(x => { const d = { ...x.dis }; delete d[id]; return { ...x, dis: d }; }); setToast(null); }); };
@@ -159,7 +159,8 @@ export function Workspace({ fileFor, onFile, onRemove, focus = false, db, setDb,
         <dt>Who</dt><dd>{f.who}</dd>
       </dl>
       {it.formula && <><button className="ref" aria-expanded={s.formula === id} onClick={() => set({ formula: s.formula === id ? 0 : id })} style={{ alignSelf: 'flex-start', minHeight: 32 }}>{s.formula === id ? 'Hide how' : 'How was this worked out?'}</button>{s.formula === id && <><ol className="fx num">{it.formula.map((t, j) => <li key={j}>{t}</li>)}</ol><Nla>Computed date. Not legal advice. Check the clause before you rely on it.</Nla></>}</>}
-      <div className="acts"><button className="b pri" onClick={() => finish(id)}>Done</button><button className="b" onClick={() => openEdit(id)}><Pencil size={18} aria-hidden />Edit <kbd>E</kbd></button><button className="lk" onClick={() => dismiss(id)}>Dismiss</button></div>
+      {c.scanning ? <p className="faint" role="status" style={{ margin: 0 }}>Still reading this scan: page {c.scanning.done} of {c.scanning.of}. Found so far by the rules check; you can review once it finishes.</p>
+        : <div className="acts"><button className="b pri" onClick={() => finish(id)}>Done</button><button className="b" onClick={() => openEdit(id)}><Pencil size={18} aria-hidden />Edit <kbd>E</kbd></button><button className="lk" onClick={() => dismiss(id)}>Dismiss</button></div>}
       {hist.length > 0 && <details><summary className="faint" style={{ cursor: 'pointer', minHeight: 32, fontSize: 14 }}>History ({hist.length})</summary><ul className="hist">{hist.map((h, j) => <li key={j}>{h}</li>)}</ul></details>}
     </article>;
   };
@@ -244,7 +245,7 @@ export function Workspace({ fileFor, onFile, onRemove, focus = false, db, setDb,
       </div></section>}
       <nav className="list" aria-label="Library">
         <div className="lh"><span>Files</span><span className="num">{cs.length}</span></div>
-        <div style={{ display: 'grid', gap: 4 }}>{lib.map(x => { const z = status(x), ext = (x.files[0] || '').split('.').pop()!.toLowerCase(), on = s.view === 'doc' && x.id === c.id; return <div key={x.id} className={on ? 'flrow on' : 'flrow'}><button className="fl" aria-current={on || undefined} onClick={() => open(x.id)}><span className="fi" aria-hidden><FileIcon size={30} strokeWidth={1.3} /><i>{ext === 'pdf' ? 'PDF' : ext === 'docx' ? 'W' : 'TXT'}</i></span><span className="fn2"><span className="nm" title={x.files[0] || x.name}>{x.files[0] || x.name}</span><small><s style={{ background: COL[z.k][0] }} />{z.label.replace('to check', 'to review')}{x.version && x.version > 1 ? ` · version ${x.version}` : ''}</small></span></button><span className="fact">{canPreview(x) && <button className="ib fbtn" aria-label={`Open ${x.files[0] || x.name}`} title="Open the file" onClick={() => { const it = x.id === c.id ? IT(curId) : undefined; open(x.id); setPv({ page: it?.page ?? 1, quote: it ? quoteOf(c, it) : '' }); }}><Eye size={18} aria-hidden /></button>}<button className="ib fbtn" aria-label={`Remove ${x.files[0] || x.name}`} title="Remove" onClick={() => setAskDel(x.id)}><Trash2 size={18} aria-hidden /></button></span></div>; })}</div>
+        <div style={{ display: 'grid', gap: 4 }}>{lib.map(x => { const z = status(x), ext = (x.files[0] || '').split('.').pop()!.toLowerCase(), on = s.view === 'doc' && x.id === c.id; return <div key={x.id} className={on ? 'flrow on' : 'flrow'}><button className="fl" aria-current={on || undefined} onClick={() => open(x.id)}><span className="fi" aria-hidden><FileIcon size={30} strokeWidth={1.3} /><i>{ext === 'pdf' ? 'PDF' : ext === 'docx' ? 'W' : 'TXT'}</i></span><span className="fn2"><span className="nm" title={x.files[0] || x.name}>{x.files[0] || x.name}</span><small><s style={{ background: COL[z.k][0] }} />{x.scanning ? `Reading scan: page ${x.scanning.done} of ${x.scanning.of}` : z.label.replace('to check', 'to review')}{x.version && x.version > 1 ? ` · version ${x.version}` : ''}</small></span></button><span className="fact">{canPreview(x) && <button className="ib fbtn" aria-label={`Open ${x.files[0] || x.name}`} title="Open the file" onClick={() => { const it = x.id === c.id ? IT(curId) : undefined; open(x.id); setPv({ page: it?.page ?? 1, quote: it ? quoteOf(c, it) : '' }); }}><Eye size={18} aria-hidden /></button>}<button className="ib fbtn" aria-label={`Remove ${x.files[0] || x.name}`} title="Remove" onClick={() => setAskDel(x.id)}><Trash2 size={18} aria-hidden /></button></span></div>; })}</div>
         <button className="fl" style={{ marginTop: 8 }} onClick={onAdd}><span className="fi" aria-hidden><Plus size={22} /></span><span className="fn2">Add files</span></button>
         <div className="fnote"><Lock size={16} aria-hidden /><span>Files stay on this device. <button className="ref" onClick={() => set({ panel: 'files' })}>How it works</button></span></div>
       </nav>

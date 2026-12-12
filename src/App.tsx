@@ -29,7 +29,7 @@ export function App() {
   const [db, setDbRaw] = useState<Db>(emptyDb()); const dbRef = useRef(db); dbRef.current = db;
   const setDb = (f: (d: Db) => Db) => setDbRaw(f);
   const [active, setActive] = useState(''); const [screen, setScreen] = useState<'drop' | 'run' | 'ws'>('drop'); const [wsKey, setWsKey] = useState({ n: 0, home: false });
-  const [jobs, setJobs] = useState<Job[]>([]); const [paused, setPaused] = useState(false); const pausedRef = useRef(false); pausedRef.current = paused; const skip = useRef(false); const abort = useRef<AbortController | null>(null); const raws = useRef<Record<string, RawPage[]>>({});
+  const [jobs, setJobs] = useState<Job[]>([]); const [paused, setPaused] = useState(false); const pausedRef = useRef(false); pausedRef.current = paused; const skip = useRef(false); const abort = useRef<AbortController | null>(null), ocrAbort = useRef<AbortController | null>(null); const raws = useRef<Record<string, RawPage[]>>({});
   const [over, setOver] = useState(false); const [del, setDel] = useState(false); const [count, setCount] = useState(0); const [saveErr, setSaveErr] = useState(false); const last = useRef(Date.now());
 
   const [focus, setFocus] = useState(false);
@@ -38,7 +38,7 @@ export function App() {
   // Original files, kept in memory only for this session so Preview can show them. Never saved.
   const files = useRef(new Map<string, File>());
   const [removed, setRemoved] = useState<{ c: Contract; at: number } | null>(null); const rmT = useRef(0);
-  const removeContract = (id: string) => { const cs = dbRef.current.contracts, at = cs.findIndex(x => x.id === id); if (at < 0) return; setRemoved({ c: cs[at], at }); setDb(d => ({ ...d, contracts: d.contracts.filter(x => x.id !== id) })); clearTimeout(rmT.current); rmT.current = window.setTimeout(() => { setRemoved(null); const gone = cs[at]; if (gone.docId && anchors.current && !dbRef.current.contracts.some(x => x.docId === gone.docId)) anchors.current.deleteDoc(gone.docId).catch(() => {}); }, 6000); };
+  const removeContract = (id: string) => { const cs = dbRef.current.contracts, at = cs.findIndex(x => x.id === id); if (at < 0) return; if (cs[at].scanning) { ocrAbort.current?.abort(); return; } setRemoved({ c: cs[at], at }); setDb(d => ({ ...d, contracts: d.contracts.filter(x => x.id !== id) })); clearTimeout(rmT.current); rmT.current = window.setTimeout(() => { setRemoved(null); const gone = cs[at]; if (gone.docId && anchors.current && !dbRef.current.contracts.some(x => x.docId === gone.docId)) anchors.current.deleteDoc(gone.docId).catch(() => {}); }, 6000); };
   const undoRemove = () => { if (!removed) return; const { c, at } = removed; setDb(d => { const l = [...d.contracts]; l.splice(at, 0, c); return { ...d, contracts: l }; }); setActive(c.id); setRemoved(null); setScreen('ws'); };
   const bypass = async () => { localStorage.setItem('cc.dev', '1'); vault.useDb('contraclear-dev'); try { if ((await vault.status()) === 'none') await vault.create('Testing', true); else await vault.unlock(); setFocus(true); await enter(); } catch { setPhase('corrupt'); } };
   const exitDev = () => { localStorage.removeItem('cc.dev'); vault.lock(); location.reload(); };
@@ -46,26 +46,33 @@ export function App() {
   const enter = async () => { try { const d = await vault.load<Db>(); const x = d ? { ...emptyDb(), ...d, settings: { ...emptyDb().settings, ...d.settings } } : emptyDb(); setDbRaw(x); setActive(x.contracts[0]?.id || ''); setScreen(x.contracts.length ? 'ws' : 'drop'); setWsKey(k => ({ n: k.n + 1, home: x.contracts.length > 0 })); setJobs([]); last.current = Date.now(); setHasVault(true); setPhase('app'); anchors.current?.close(); anchors.current = await AnchorStore.open().catch(e => { console.error(e); return null; }); } catch { setPhase('corrupt'); } };
   // Save into the vault after every change.
   useEffect(() => { if (phase !== 'app') return; const t = setTimeout(() => vault.save(slimDb(db)).then(() => setSaveErr(false), () => setSaveErr(true)), 250); return () => clearTimeout(t); }, [db, phase]);
-  const lock = async () => { abort.current?.abort(); try { await vault.save(dbRef.current); } catch { /* shown by saveErr */ } vault.lock(); files.current.clear(); anchors.current?.close(); anchors.current = null; setDbRaw(emptyDb()); setJobs([]); setCount(0); setPhase('locked'); };
+  const lock = async () => { abort.current?.abort(); ocrAbort.current?.abort(); try { await vault.save(slimDb(dbRef.current)); } catch { /* shown by saveErr */ } vault.lock(); files.current.clear(); anchors.current?.close(); anchors.current = null; setDbRaw(emptyDb()); setJobs([]); setCount(0); setPhase('locked'); };
   // Auto-lock after idle, with a quiet countdown for the last minute.
   useEffect(() => { if (phase !== 'app' || focus) return; const bump = () => { last.current = Date.now(); }; const ev = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const; ev.forEach(e => addEventListener(e, bump, { passive: true })); const t = setInterval(() => { const left = (LOCK_MS[dbRef.current.settings.lock] || 9e5) - (Date.now() - last.current); if (left <= 0) lock(); else setCount(left <= 6e4 ? Math.ceil(left / 1000) : 0); }, 1000); return () => { ev.forEach(e => removeEventListener(e, bump)); clearInterval(t); }; }, [phase, focus]);
 
-  const add = (inputs: Input[]) => { if (!inputs.length) return; skip.current = false; setPaused(false); setJobs(inputs.map(input => ({ id: crypto.randomUUID(), input, state: 'waiting' }))); setScreen('run'); };
+  const add = (inputs: Input[]) => { if (!inputs.length) return; skip.current = false; setPaused(false); setJobs(js => [...js.filter(j => j.input.ocr && (j.state === 'reading' || j.state === 'waiting')), ...inputs.map(input => ({ id: crypto.randomUUID(), input, state: 'waiting' as const }))]); setScreen('run'); };
   const patch = (id: string, p: Partial<Job>) => setJobs(js => js.map(j => j.id === id ? { ...j, ...p } : j));
+  // Two lanes: scans (OCR) read in the background while other files keep going and the workspace stays usable.
   useEffect(() => {
-    if (phase !== 'app' || paused || jobs.some(j => j.state === 'reading')) return; const j = jobs.find(x => x.state === 'waiting'); if (!j) return;
-    const ac = new AbortController(); abort.current = ac; patch(j.id, { state: 'reading', progress: { stage: 0 } });
+    if (phase !== 'app' || paused) return;
+    for (const lane of [false, true]) { if (jobs.some(j => j.state === 'reading' && !!j.input.ocr === lane)) continue; const j = jobs.find(x => x.state === 'waiting' && !!x.input.ocr === lane); if (j) run(j); }
+  }, [jobs, paused, phase]);
+  const run = (j: Job) => {
+    const ac = new AbortController(); (j.input.ocr ? ocrAbort : abort).current = ac; let part = '';
+    // A scan's clauses appear page by page: a rules-only copy, read-only until the scan finishes. Never saved.
+    const onPartial = (pc: Contract) => { part = pc.id; if (j.input.file) files.current.set(pc.id, j.input.file); setDb(d => ({ ...d, contracts: d.contracts.some(x => x.id === pc.id) ? d.contracts.map(x => x.id === pc.id ? pc : x) : [...d.contracts, pc] })); };
+    const drop = () => { if (part) setDb(d => ({ ...d, contracts: d.contracts.filter(x => !(x.id === part && x.scanning)) })); }; patch(j.id, { state: 'reading', progress: { stage: 0 } });
     const many = jobs.length > 1, slow = matchMedia('(prefers-reduced-motion: reduce)').matches ? 150 : 520;
     const pace = () => new Promise<void>(res => { const tick = () => pausedRef.current && !ac.signal.aborted ? setTimeout(tick, 150) : res(); setTimeout(tick, skip.current || many ? 0 : slow); });
-    processInput(j.input, dbRef.current.settings, progress => patch(j.id, { progress }), pace, ac.signal).then(async c0 => {
+    processInput(j.input, dbRef.current.settings, progress => patch(j.id, { progress }), pace, ac.signal, j.input.ocr ? onPartial : undefined).then(async c0 => {
       // Anchor its clauses; if it's a new version of a contract already here, it replaces that one and keeps your review.
       const a: Awaited<ReturnType<typeof anchorContract>> = anchors.current ? await anchorContract(c0, anchors.current, dbRef.current.contracts).catch(e => { console.error(e); return { contract: c0 }; }) : { contract: c0 };
       const c = a.replaces ? { ...a.contract, id: a.replaces.id } : a.contract;
       if (j.input.file) files.current.set(c.id, j.input.file);
-      setDb(d => ({ ...d, contracts: a.replaces ? d.contracts.map(x => x.id === c.id ? c : x) : [...d.contracts, c] })); patch(j.id, { state: 'done', contractId: c.id, items: c.items.length, need: c.items.filter(i => isNeed(c, i.id)).length, ...(a.report ? { update: a.report } : {}) });
-    }, (e: any) => { if (e?.name === 'AbortError') return patch(j.id, { state: 'cancelled' }); if (e instanceof ReadError) { if (e.raw) raws.current[j.id] = e.raw; return patch(j.id, { state: 'failed', code: e.code, detail: e.detail }); } console.error(e); patch(j.id, { state: 'failed', code: 'other' }); });
-  }, [jobs, paused, phase]);
-  const cancel = () => { abort.current?.abort(); setPaused(false); setJobs(js => js.map(j => j.state === 'waiting' || j.state === 'reading' ? { ...j, state: 'cancelled' } : j)); };
+      setDb(d => { const l = d.contracts.filter(x => x.id !== c0.id || x.id === c.id); return { ...d, contracts: l.some(x => x.id === c.id) ? l.map(x => x.id === c.id ? c : x) : [...l, c] }; }); if (c.id !== c0.id) setActive(v => v === c0.id ? c.id : v); patch(j.id, { state: 'done', contractId: c.id, items: c.items.length, need: c.items.filter(i => isNeed(c, i.id)).length, ...(a.report ? { update: a.report } : {}) });
+    }, (e: any) => { drop(); if (e?.name === 'AbortError') return patch(j.id, { state: 'cancelled' }); if (e instanceof ReadError) { if (e.raw) raws.current[j.id] = e.raw; return patch(j.id, { state: 'failed', code: e.code, detail: e.detail }); } console.error(e); patch(j.id, { state: 'failed', code: 'other' }); });
+  };
+  const cancel = () => { abort.current?.abort(); ocrAbort.current?.abort(); setPaused(false); setJobs(js => js.map(j => j.state === 'waiting' || j.state === 'reading' ? { ...j, state: 'cancelled' } : j)); };
   const openWs = (id?: string, home = false) => { const cs = dbRef.current.contracts; if (!cs.length) return setScreen('drop'); setActive(id || active || cs[0].id); setWsKey(k => ({ n: k.n + 1, home })); setScreen('ws'); };
   const retry = (j: Job, p: any) => { if (p.preview) { const c = previewOnly(j.input.name, raws.current[j.id] || [], j.input.src); setDb(d => ({ ...d, contracts: [...d.contracts, c] })); setActive(c.id); setWsKey(k => ({ n: k.n + 1, home: false })); setScreen('ws'); return; } patch(j.id, { state: 'waiting', code: undefined, input: { ...j.input, ...p } }); };
 
@@ -100,6 +107,7 @@ export function App() {
   return <>
     <a className="cc-home" href={import.meta.env.BASE_URL} aria-label="ContraClear home" onClick={goHome}><ArrowLeft size={18} aria-hidden /><span>ContraClear</span></a>
     {removed && <div className="toast" role="status">Removed {removed.c.files[0] || removed.c.name} and everything found in it.<button onClick={undoRemove} style={{ marginLeft: 12, background: 'none', border: 0, color: '#fff', textDecoration: 'underline', cursor: 'pointer', fontWeight: 600, minHeight: 32 }}>Undo</button></div>}
+    {screen !== 'run' && jobs.filter(j => j.input.ocr && j.state === 'reading').map(j => <div key={j.id} className="bgjob" role="status"><span className="spin" style={{ width: 16, height: 16 }} aria-hidden />{j.input.name}: {j.progress?.note || 'Reading the scan…'}<button className="lk" onClick={() => setScreen('run')}>Details</button></div>)}
     {focus && <div className="devpill" role="status">Testing mode: sign-in skipped<button className="lk" onClick={exitDev}>Exit</button></div>}
     {count > 0 && <div className="sbar" role="status" style={{ position: 'fixed', zIndex: 96 }}>Locking in <b className="num">0:{String(count).padStart(2, '0')}</b> because you’ve been away.<button className="b" onClick={() => { last.current = Date.now(); setCount(0); }}>Stay unlocked</button></div>}
     {saveErr && <div className="sbar" role="alert" style={{ position: 'fixed', zIndex: 96 }}>This device is out of space for ContraClear. New changes can’t be saved. Export a vault file, then remove old contracts.</div>}
@@ -109,6 +117,6 @@ export function App() {
       : screen === 'run' && jobs.length ? <Processing jobs={jobs} paused={paused} onSkip={() => { skip.current = true; }} onCancel={cancel} onPause={() => setPaused(p => !p)} onOpen={id => openWs(id, !id)} onRetry={retry} onChoose={() => { setJobs([]); setScreen('drop'); }} />
       : <Drop over={over} hasContracts={has} onAdd={add} onBack={() => openWs(undefined, true)} />}
     {over && showWs && <div className="ov" style={{ alignItems: 'center', paddingTop: 16, pointerEvents: 'none' }} aria-hidden><div style={{ border: '2px dashed #111', borderRadius: 24, padding: '48px 64px', background: '#fff', fontSize: 32, fontWeight: 500 }}>Let go to add it.</div></div>}
-    {del && <DeletePanel n={db.contracts.length} onClose={() => setDel(false)} onDelete={async () => { abort.current?.abort(); await vault.destroy(); auth.clear(); net.reset(); setDel(false); setDbRaw(emptyDb()); setHasVault(false); setPhase('deleted'); }} />}
+    {del && <DeletePanel n={db.contracts.length} onClose={() => setDel(false)} onDelete={async () => { abort.current?.abort(); ocrAbort.current?.abort(); await vault.destroy(); auth.clear(); net.reset(); setDel(false); setDbRaw(emptyDb()); setHasVault(false); setPhase('deleted'); }} />}
   </>;
 }

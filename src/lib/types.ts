@@ -28,6 +28,8 @@ export interface Contract {
   pages: Page[]; items: Item[]; nf: NotFound[]; added: string; sample?: boolean; lines?: boolean;
   /** True once saved: only the clauses that items or tracked text come from are kept, not the whole text. */
   slim?: boolean;
+  /** A scan still being read in the background: pages read so far (and the total, when known). Never saved. */
+  scanning?: { done: number; of: number };
   /** Document family (stable across versions), this version's hash and its number, from clause anchoring. */
   docId?: string; versionId?: string; version?: number;
   /** What the user changed on an item in the review panel. */

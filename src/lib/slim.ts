@@ -7,4 +7,4 @@ export function slimContract(c: Contract): Contract {
   if (c.slim) return c;
   return { ...c, slim: true, pages: c.pages.map(p => ({ ...p, paras: p.paras.filter(pa => pa.segs.some(s => s.q) || c.tracked.some(t => t.page === p.n && text(pa).includes(t.txt))) })) };
 }
-export const slimDb = (d: Db): Db => ({ ...d, contracts: d.contracts.map(slimContract) });
+export const slimDb = (d: Db): Db => ({ ...d, contracts: d.contracts.filter(c => !c.scanning).map(slimContract) });

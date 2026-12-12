@@ -9,11 +9,15 @@ export interface Progress { stage: number; pages?: number; money?: number; dates
 export interface Input { name: string; file?: File; text?: string; src: string; password?: string; raw?: RawPage[]; ocr?: boolean }
 const uid = () => crypto.randomUUID();
 export const blankState = () => ({ conf: {}, dis: {}, hist: {}, pick: {}, accepted: false, tracked: [] });
-export async function processInput(inp: Input, s: Settings, on: (p: Progress) => void, pace: () => Promise<void>, signal?: AbortSignal): Promise<Contract> {
+/** `onPartial`, for scans: a rules-only contract from the pages read so far, with the same id as the finished one. */
+export async function processInput(inp: Input, s: Settings, on: (p: Progress) => void, pace: () => Promise<void>, signal?: AbortSignal, onPartial?: (c: Contract) => void): Promise<Contract> {
+  const id = uid(), title = () => inp.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').slice(0, 60);
   const step = async (p: Progress) => { if (signal?.aborted) throw new DOMException('cancelled', 'AbortError'); on(p); await pace(); };
   await step({ stage: 0 });
   const lines = inp.text !== undefined;
-  const raw = inp.raw ?? (lines ? linesFromText(inp.text!) : await readFile(inp.file!, inp.password, inp.ocr ? note => on({ stage: 0, note }) : undefined));
+  const raw = inp.raw ?? (lines ? linesFromText(inp.text!) : await readFile(inp.file!, inp.password, inp.ocr ? note => on({ stage: 0, note }) : undefined, inp.ocr && onPartial ? { signal, onPages: (got, of) => {
+    const r = runRules(got, s.prov, false); onPartial({ id, name: title(), cp: r.cp, type: r.type, year: r.year, src: inp.src, files: [inp.name], pages: r.pages, items: r.items, nf: [], added: iso(today()), ocr: true, ocrQuality: got.map(p => p.quality ?? 0), scanning: { done: got.length, of }, ...blankState() });
+  } } : undefined));
   if (!raw.length) throw new ReadError('damaged');
   await step({ stage: 1, pages: raw.length });
   const r = runRules(raw, s.prov, lines);
@@ -21,7 +25,7 @@ export async function processInput(inp: Input, s: Settings, on: (p: Progress) =>
   await step({ stage: 2, pages: raw.length, ...count });
   // The AI check runs only with the on-device engine. In Rules only these two stages report themselves as off.
   const aiOff = s.eng !== 'device' && s.eng !== 'llm';
-  let c: Contract = { id: uid(), name: '', cp: r.cp, type: r.type, year: r.year, src: inp.src, files: [inp.name], pages: r.pages, items: r.items, nf: r.nf, added: iso(today()), lines, ocr: inp.ocr || undefined, ocrQuality: inp.ocr ? raw.map(p => p.quality ?? 0) : undefined, ...blankState() };
+  let c: Contract = { id, name: '', cp: r.cp, type: r.type, year: r.year, src: inp.src, files: [inp.name], pages: r.pages, items: r.items, nf: r.nf, added: iso(today()), lines, ocr: inp.ocr || undefined, ocrQuality: inp.ocr ? raw.map(p => p.quality ?? 0) : undefined, ...blankState() };
   await step({ stage: 3, pages: raw.length, ...count, aiOff });
   let agreed: number | undefined;
   if (s.eng === 'llm') {
@@ -33,6 +37,5 @@ export async function processInput(inp: Input, s: Settings, on: (p: Progress) =>
   await step({ stage: 4, pages: raw.length, ...count, aiOff, agreed });
   const f = r.items.find(i => i.formula && i.kind === 'date');
   await step({ stage: 5, pages: raw.length, ...count, aiOff, agreed, formula: f?.formula?.[2] });
-  const title = raw[0].h && raw[0].h.length > 3 && !lines ? raw[0].h : inp.name.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ');
-  return { ...c, name: title.slice(0, 60) };
+  return { ...c, name: (raw[0].h && raw[0].h.length > 3 && !lines ? raw[0].h : title()).slice(0, 60) };
 }

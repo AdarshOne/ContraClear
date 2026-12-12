@@ -78,7 +78,8 @@ export function Processing({ jobs, paused, onSkip, onCancel, onOpen, onRetry, on
     <div style={{ display: 'grid', gap: 20 }}>
       <h1 className="ph" aria-live="polite">{STAGES[cur]}…</h1>{p.note && <p className="pp" role="status" style={{ margin: 0 }}>{p.note}</p>}
       <ol className="stg">{STAGES.map((n, i) => { const st = i < cur ? 2 : i === cur ? 1 : 0, off = p.aiOff && (i === 3 || i === 4) && st > 0; return <li key={i} style={{ color: st === 0 ? '#6B6B6B' : '#111', fontWeight: st === 1 ? 600 : 400 }}><span className="d num" style={{ borderColor: st === 0 ? '#BDBDBD' : '#111', background: st === 2 && !off ? '#111' : '#fff', color: st === 2 && !off ? '#fff' : 'inherit' }}>{off ? <Minus size={14} aria-hidden /> : st === 2 ? <Check size={14} aria-hidden /> : i + 1}</span><span>{n}{off && <span className="faint" style={{ fontWeight: 400 }}> · off in Rules only</span>}<span className="vh">{st === 2 ? (off ? 'skipped' : 'done') : st === 1 ? 'in progress' : 'waiting'}</span></span></li>; })}</ol>
-      <div className="acts"><button className="b" onClick={onSkip}>Skip to results</button><button className="b q" onClick={onCancel}>Cancel</button></div>
+      <div className="acts">{j.input.ocr ? <button className="b" onClick={() => onOpen()}>Keep working while it reads</button> : <button className="b" onClick={onSkip}>Skip to results</button>}<button className="b q" onClick={onCancel}>Cancel</button></div>
+      {j.input.ocr && <p className="faint" style={{ margin: 0, fontSize: 14 }}>Clauses appear in your files list page by page. Add other files meanwhile.</p>}
       <span className="faint num" style={{ fontSize: 14 }}>{j.input.name}{p.pages ? ` · ${p.pages} ${j.input.text !== undefined ? 'lines' : p.pages === 1 ? 'page' : 'pages'}` : ''}</span>
     </div>
     <div className="viz" aria-hidden>
