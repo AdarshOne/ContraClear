@@ -46,7 +46,7 @@ export function splitCondition(text: string): { trigger: string; condition: stri
   };
 }
 /** The review panel's starting values: the item as read, plus anything the user already changed. */
-export function defaultsOf(c: Contract, it: Item): Required<Omit<Edits, 'trigger' | 'condition' | 'action' | 'quote'>> & Pick<Edits, 'trigger' | 'condition' | 'action' | 'quote'> {
+export function defaultsOf(c: Contract, it: Item): Required<Omit<Edits, 'trigger' | 'condition' | 'action' | 'quote' | 'title' | 'iso'>> & Pick<Edits, 'trigger' | 'condition' | 'action' | 'quote' | 'title' | 'iso'> {
   const type = typeOf(it), e = c.edits?.[it.id] ?? {};
   const dateKind = e.dateKind ?? dateKindOf(it, type);
   return { type, dateKind, date: it.due, value: c.conf[it.id]?.v ?? it.value, who: it.who, ...(dateKind === 'Conditional' ? splitCondition(it.quote) : {}), ...e };

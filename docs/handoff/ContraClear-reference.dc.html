@@ -1,0 +1,671 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ContraClear clause dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@400&display=swap" rel="stylesheet">
+<style>
+body{margin:0;font-family:Inter,system-ui,sans-serif;color:#151515;background:#fff;-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:left}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #2457d6;outline-offset:2px}
+.nav:hover{background:#ecece7}
+.nav.on{background:#e4e4de}
+.t{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0}
+.t th,.t td{padding:0 8px;text-align:left;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.t td{height:40px;border-bottom:1px solid #ecece8}
+.t th{height:36px;font-size:12px;font-weight:500;color:#5b5b57;background:#fff;border-bottom:1px solid #d9d9d3}
+.t th:nth-child(1),.t td:nth-child(1){width:52px;padding-left:24px}
+.t th:nth-child(3),.t td:nth-child(3){width:112px}
+.t th:nth-child(4),.t td:nth-child(4){width:132px}
+.t th:nth-child(5),.t td:nth-child(5){width:96px;padding-right:24px}
+.row:hover td{background:#f5f5f2}
+.row.sel td{background:#e9e9e3}
+.seg{height:34px;padding:0 14px;border-radius:999px;font-size:13px;font-weight:500;color:#3d3d3a}
+.seg.on{background:#151515;color:#fff}
+.mi:hover{background:#f1f1ed}
+.tip{position:relative;display:inline-flex}
+.tipbtn{display:flex;color:#6b6b66;border-radius:50%}
+.tipbtn:hover,.tipbtn:focus-visible{color:#151515}
+.tipbox{display:none;position:absolute;left:-8px;top:24px;z-index:30;width:230px;padding:10px 12px;border-radius:10px;background:#151515;color:#fff;font-size:12.5px;line-height:1.45;font-weight:400;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.tip:hover .tipbox,.tip:focus-within .tipbox{display:block}
+.tl:hover{background:#f5f5f2}
+.bz{flex:none;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border:1px solid #e3c9a0;border-radius:50%;background:#fff;color:#b46b00;transition:background .15s,color .15s,border-color .15s,transform .15s}
+.bz:hover{background:#e8890c;border-color:#e8890c;color:#fff}
+.bz:active{transform:scale(.94)}
+.bz.done{background:#f1f1ed;border-color:#e0e0da;color:#151515}
+.bz.done .bolt{fill:#151515}
+.tl:has(.bz:not(.done):hover),.tl.arm{background:#ffe7c2!important;box-shadow:inset 3px 0 0 #e8890c}
+.trgw{position:relative;display:inline-flex;max-width:100%}
+.trg{display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:6px 12px 6px 9px;border:1px solid #cfcfc8;border-radius:999px;background:#fff;font-size:14px;font-weight:600;line-height:1.25;text-align:left;transition:background .15s,color .15s,border-color .15s,transform .15s}
+.trg .bolt{flex:none;color:#b46b00}
+.trg:hover{background:#151515;border-color:#151515;color:#fff}
+.trg:hover .bolt{color:#ffd166;fill:#ffd166}
+.trg:active{transform:scale(.98)}
+.trg.done{background:#f1f1ed;border-color:#e0e0da}
+.trg.done .bolt{color:#151515;fill:#151515}
+.trgtip{display:none;position:absolute;left:0;top:calc(100% + 6px);z-index:30;white-space:nowrap;padding:6px 10px;border-radius:8px;background:#151515;color:#fff;font-size:12px;font-weight:500;box-shadow:0 6px 18px rgba(0,0,0,.18)}
+.trgw:hover .trgtip,.trgw:focus-within .trgtip{display:block}
+.pl{display:inline-flex;align-items:center;gap:7px;font-size:14px;line-height:1.3}
+.card.sel{border-color:#151515!important}
+.tl.sel{background:#e9e9e3}
+@media (max-width:900px){.body{flex-direction:column!important;overflow:auto!important}.pane{width:auto!important;height:auto!important;border:0!important}}
+</style>
+</helmet>
+<div style="display:flex;flex-direction:column;height:100vh;min-height:560px;background:#fff">
+  <header style="height:56px;flex:none;display:flex;align-items:center;gap:16px;padding:0 16px;border-bottom:1px solid #e6e6e1">
+    <span style="padding:0 8px;font-size:19px;font-weight:600;letter-spacing:-.02em;color:#151515">ContraClear</span>
+    <h1 style="flex:1;margin:0;text-align:center;font-size:14px;font-weight:500;letter-spacing:.02em">{{title}}</h1>
+    <button style="display:flex;align-items:center;gap:8px;height:36px;padding:0 16px;border:1px solid #cfcfc8;border-radius:999px;font-size:14px;font-weight:500">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>Export</button>
+  </header>
+
+  <div class="body" style="flex:1;min-height:0;display:flex">
+
+    <!-- SIDEBAR -->
+    <nav class="pane" aria-label="Files" style="width:244px;flex:none;display:flex;flex-direction:column;background:#f7f7f4;border-right:1px solid #e6e6e1;padding:16px 12px 12px;overflow:auto">
+      <div role="group" aria-label="View" style="display:flex;gap:4px;padding:3px;border-radius:999px;background:#e9e9e4">
+        <button class="seg {{segList}}" onClick="{{setList}}" style="flex:1;text-align:center;padding:0 6px">List</button>
+        <button class="seg {{segTL}}" onClick="{{setTimeline}}" style="flex:1;text-align:center;padding:0 6px">Timeline</button>
+        <button class="seg {{segTR}}" onClick="{{setTriggers}}" style="flex:1;text-align:center;padding:0 6px">Triggers</button>
+      </div>
+      <div style="margin:20px 12px 6px;font-size:12px;font-weight:500;color:#5b5b57">Files</div>
+      <sc-for list="{{fileList}}" as="f" hint-placeholder-count="5">
+        <button class="nav {{f.cls}}" onClick="{{f.pick}}" style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;margin-bottom:2px">
+          <span aria-hidden="true" style="position:relative;flex:none;width:26px;height:32px;display:block">
+            <svg width="26" height="32" viewBox="0 0 26 32" fill="none" stroke="{{f.ink}}" stroke-width="1.5" stroke-linejoin="round" style="position:absolute;inset:0"><path d="M4 1.5h12L23.5 9v19.5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-25a2 2 0 0 1 2-2z" fill="#fff"/><path d="M16 1.5V9h7.5"/></svg>
+            <span style="position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:{{f.tagSize}}px;font-weight:700;letter-spacing:.02em;line-height:1;color:{{f.ink}}">{{f.tag}}</span>
+          </span>
+          <span style="min-width:0;flex:1;display:flex;flex-direction:column;gap:2px">
+            <span style="font-size:14px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{f.name}}</span>
+            <sc-if value="{{f.hasSub}}" hint-placeholder-val="{{ true }}"><span style="display:flex;align-items:center;gap:6px;font-size:12px;color:{{f.subColor}}"><span style="width:6px;height:6px;border-radius:50%;background:{{f.subColor}}"></span>{{f.sub}}</span></sc-if>
+          </span>
+        </button>
+      </sc-for>
+      <sc-if value="{{hasSel}}" hint-placeholder-val="{{ false }}"><button onClick="{{pickAll}}" style="margin:2px 12px 8px;font-size:13px;font-weight:500;text-decoration:underline">Show all files</button></sc-if>
+      <button class="nav" style="display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;border-radius:10px;margin-top:6px;font-size:14px;font-weight:500">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add files</button>
+      <div style="margin-top:auto;padding:16px 12px 0;font-size:12px;line-height:1.5;color:#5b5b57">Files stay on this device. <button style="text-decoration:underline;font-size:12px;color:#151515">How it works</button></div>
+    </nav>
+
+    <!-- CLAUSE TABLE -->
+    <main class="pane" style="flex:1 1 560px;min-width:0;display:flex;flex-direction:column;min-height:0">
+      <div style="flex:none;padding:16px 24px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+        <div style="flex:1 1 300px;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:40px;padding:3px 10px;border:1px solid #d3d3cc;border-radius:10px;background:#fff">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5b5b57" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          <sc-for list="{{tokens}}" as="k" hint-placeholder-count="0">
+            <span style="display:flex;align-items:center;gap:4px;height:26px;padding:0 4px 0 10px;border-radius:7px;background:#e9e9e3;font-size:13px;font-weight:500">{{k.label}}
+              <button aria-label="{{k.aria}}" onClick="{{k.remove}}" style="display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:5px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>
+          </sc-for>
+          <input type="text" aria-label="Search clauses" placeholder="Search wording, type or file" value="{{q}}" onInput="{{onQ}}" style="flex:1 1 140px;min-width:120px;height:32px;border:0;outline-offset:0;background:transparent;font-size:14px">
+          <sc-if value="{{hasQ}}" hint-placeholder-val="{{ false }}">
+            <button aria-label="Clear search" onClick="{{clearQ}}" style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:#e4e4de"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </sc-if>
+        </div>
+        <div style="position:relative">
+          <button onClick="{{toggleMenu}}" aria-haspopup="true" aria-expanded="{{menuOpen}}" style="display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;border:1px solid #d3d3cc;border-radius:10px;font-size:14px;font-weight:500">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>Sort</button>
+          <sc-if value="{{menuOpen}}" hint-placeholder-val="{{ false }}">
+            <button aria-label="Close filter menu" onClick="{{toggleMenu}}" style="position:fixed;inset:0;z-index:20;cursor:default"></button>
+            <div style="position:absolute;right:0;top:46px;z-index:21;width:320px;max-height:70vh;overflow:auto;padding:8px;border:1px solid #d9d9d3;border-radius:12px;background:#fff;box-shadow:0 12px 32px rgba(0,0,0,.14)">
+              <div style="padding:6px 10px;font-size:12px;font-weight:500;color:#5b5b57">Sort by</div>
+              <sc-for list="{{sortOpts}}" as="so" hint-placeholder-count="4">
+                <button class="mi" onClick="{{so.pick}}" style="display:flex;align-items:center;gap:8px;width:100%;height:34px;padding:0 10px;border-radius:8px;font-size:14px"><span style="width:16px;display:flex"><sc-if value="{{so.on}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></sc-if></span>{{so.name}}</button>
+              </sc-for>
+              <sc-if value="{{isList}}" hint-placeholder-val="{{ true }}">
+                <div style="height:1px;margin:6px 0;background:#e6e6e1"></div>
+                <div style="padding:6px 10px;font-size:12px;font-weight:500;color:#5b5b57">Group by</div>
+                <sc-for list="{{groupOpts}}" as="go" hint-placeholder-count="3">
+                  <button class="mi" onClick="{{go.pick}}" style="display:flex;align-items:center;gap:8px;width:100%;height:34px;padding:0 10px;border-radius:8px;font-size:14px"><span style="width:16px;display:flex"><sc-if value="{{go.on}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></sc-if></span>{{go.name}}</button>
+                </sc-for>
+              </sc-if>
+              <div style="height:1px;margin:6px 0;background:#e6e6e1"></div>
+              <div style="padding:6px 10px;font-size:12px;font-weight:500;color:#5b5b57">Filter by type</div>
+              <sc-for list="{{typeList}}" as="ty" hint-placeholder-count="6">
+                <button class="mi" onClick="{{ty.toggle}}" style="display:flex;align-items:flex-start;gap:8px;width:100%;padding:7px 10px;border-radius:8px;text-align:left">
+                  <span style="width:16px;display:flex;padding-top:2px"><sc-if value="{{ty.on}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg></sc-if></span>
+                  <span style="display:flex;flex-direction:column;gap:1px;min-width:0"><span style="font-size:14px">{{ty.name}}</span><span style="font-size:12px;line-height:1.35;color:#5b5b57">{{ty.def}}</span></span></button>
+              </sc-for>
+            </div>
+          </sc-if>
+        </div>
+        
+      </div>
+
+      <div style="flex:none;padding:12px 24px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
+        <div role="group" aria-label="Show" style="display:flex;gap:4px;padding:3px;border-radius:999px;background:#eeeeea">
+          <button class="seg {{segAll}}" onClick="{{setAll}}">All {{nAll}}</button>
+          <button class="seg {{segReview}}" onClick="{{setReview}}">Needs review {{nReview}}</button>
+          <sc-if value="{{isTimeline}}" hint-placeholder-val="{{ false }}"><button class="seg {{segRenew}}" onClick="{{setRenew}}">Renewals {{nRenew}}</button></sc-if>
+        </div>
+        <div style="display:flex;align-items:center;gap:16px">
+          <sc-if value="{{canBulk}}" hint-placeholder-val="{{ false }}">
+            <button onClick="{{bulk}}" style="height:34px;padding:0 14px;border:1px solid #151515;border-radius:999px;font-size:13px;font-weight:500">Confirm {{nBulk}} that look right</button>
+          </sc-if>
+          <sc-if value="{{canFold}}" hint-placeholder-val="{{ true }}">
+            <button onClick="{{foldAll}}" style="font-size:13px;font-weight:500;text-decoration:underline">{{foldLabel}}</button>
+          </sc-if>
+        </div>
+      </div>
+
+      <div style="flex:1;min-height:0;overflow:auto;border-top:1px solid #e6e6e1">
+        <sc-if value="{{isList}}" hint-placeholder-val="{{ true }}">
+        <div style="position:sticky;top:0;z-index:3;min-width:560px">
+          <table class="t">
+            <thead>
+              <tr>
+                <th scope="col" aria-label="Status"></th>
+                <th scope="col" aria-label="Clause"></th>
+                <th scope="col" aria-sort="{{sType}}"><button onClick="{{hType}}" style="font-weight:500">Type<span aria-hidden="true"> {{aType}}</span></button></th>
+                <th scope="col">Key term</th>
+                <th scope="col">Location</th>
+              </tr>
+            </thead>
+          </table>
+        </div>
+        <div style="min-width:560px">
+          <sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+            <section>
+              <sc-if value="{{g.showHead}}" hint-placeholder-val="{{ true }}">
+                <div style="position:sticky;top:36px;z-index:2;height:36px;display:flex;align-items:center;gap:12px;padding:0 24px;background:#f4f4f0;border-bottom:1px solid #e6e6e1">
+                  <button onClick="{{g.toggle}}" aria-expanded="{{g.open}}" style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transform:{{g.rot}}"><path d="M9 6l6 6-6 6"/></svg>{{g.name}}</button>
+                  <span style="font-size:13px;color:#5b5b57">{{g.count}}</span>
+                  <sc-if value="{{g.hasPending}}" hint-placeholder-val="{{ false }}"><span style="font-size:13px;font-weight:500;color:#8a5a00">{{g.pending}}</span></sc-if>
+                </div>
+              </sc-if>
+              <sc-if value="{{g.open}}" hint-placeholder-val="{{ true }}">
+                <table class="t" aria-label="{{g.name}}">
+                  <tbody>
+                    <sc-for list="{{g.rows}}" as="r" hint-placeholder-count="6">
+                      <tr class="row {{r.cls}}" onClick="{{r.pick}}">
+                        <td>
+                          <sc-if value="{{r.isReview}}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8a5a00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Needs review" style="display:block"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.2v.1"/></svg></sc-if>
+                        </td>
+                        <td><button onClick="{{r.pick}}" style="display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:500">{{r.title}}</button></td>
+                        <td style="color:#3d3d3a">{{r.type}}</td>
+                        <td style="color:#3d3d3a">{{r.term}}</td>
+                        <td style="color:#5b5b57">{{r.where}}</td>
+                      </tr>
+                    </sc-for>
+                  </tbody>
+                </table>
+              </sc-if>
+            </section>
+          </sc-for>
+          <sc-if value="{{isEmpty}}" hint-placeholder-val="{{ false }}">
+            <div style="padding:64px 24px;text-align:center">
+              <div style="font-size:16px;font-weight:500">No clauses match</div>
+              <p style="margin:6px 0 16px;font-size:14px;color:#5b5b57">Try a different word, or remove a filter.</p>
+              <button onClick="{{clearAll}}" style="height:36px;padding:0 16px;border:1px solid #151515;border-radius:999px;font-size:14px;font-weight:500">Clear search and filters</button>
+            </div>
+          </sc-if>
+        </div>
+        </sc-if>
+        <sc-if value="{{isTimeline}}" hint-placeholder-val="{{ false }}">
+          <div style="min-width:480px;padding-bottom:24px">
+            <sc-for list="{{tlGroups}}" as="m" hint-placeholder-count="3">
+              <section>
+                <div style="position:sticky;top:0;z-index:2;height:40px;display:flex;align-items:center;gap:12px;padding:0 24px;background:#f4f4f0;border-bottom:1px solid #e6e6e1">
+                  <h3 style="margin:0;font-size:13px;font-weight:600">{{m.name}}</h3>
+                  <span style="font-size:13px;color:#5b5b57">{{m.count}}</span>
+                  <sc-if value="{{m.hasPending}}" hint-placeholder-val="{{ false }}"><span style="font-size:13px;font-weight:500;color:#8a5a00">{{m.pending}}</span></sc-if>
+                </div>
+                <ul style="list-style:none;margin:0;padding:0">
+                  <sc-for list="{{m.rows}}" as="e" hint-placeholder-count="4">
+                    <li class="tl {{e.cls}}" onClick="{{e.pick}}" style="position:relative;display:flex;align-items:center;min-height:60px;padding:0 24px;border-bottom:1px solid #ecece8">
+                      <div style="width:84px;flex:none;display:flex;flex-direction:column;gap:1px">
+                        <span style="font-size:14px;font-weight:600">{{e.day}}</span>
+                        <span style="font-size:12px;color:#5b5b57">{{e.rel}}</span>
+                      </div>
+                      <span aria-hidden="true" style="position:absolute;left:112px;top:0;bottom:0;width:1px;background:#d6d6d0"></span>
+                      <span aria-hidden="true" style="position:relative;flex:none;width:9px;height:9px;border-radius:50%;background:#151515;margin-right:20px"></span>
+                      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+                        <button onClick="{{e.pick}}" style="display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:500">{{e.title}}</button>
+                        <span style="font-size:12px;color:#5b5b57;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{e.meta}}</span>
+                      </div>
+                      <sc-if value="{{e.isReview}}" hint-placeholder-val="{{ false }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#8a5a00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Needs review" style="flex:none;margin-left:12px"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.2v.1"/></svg></sc-if>
+                    </li>
+                  </sc-for>
+                </ul>
+              </section>
+            </sc-for>
+            <sc-if value="{{tlEmpty}}" hint-placeholder-val="{{ false }}">
+              <div style="padding:64px 24px;text-align:center">
+                <div style="font-size:16px;font-weight:500">No dated clauses match</div>
+                <p style="margin:6px 0 16px;font-size:14px;color:#5b5b57">Try a different word, or remove a filter.</p>
+                <button onClick="{{clearAll}}" style="height:36px;padding:0 16px;border:1px solid #151515;border-radius:999px;font-size:14px;font-weight:500">Clear search and filters</button>
+              </div>
+            </sc-if>
+            <sc-if value="{{tlNote}}" hint-placeholder-val="{{ false }}">
+              <p style="margin:16px 24px 0;font-size:13px;line-height:1.5;color:#5b5b57">{{noDateText}}</p>
+            </sc-if>
+          </div>
+        </sc-if>
+        <sc-if value="{{isTriggers}}" hint-placeholder-val="{{ false }}">
+          <div style="padding:0 0 32px;min-width:540px">
+            <div role="row" style="position:sticky;top:0;z-index:2;background:#fff;border-bottom:1px solid #d9d9d3;height:34px;font-size:12px;font-weight:500;color:#5b5b57;display:grid;grid-template-columns:18px minmax(0,1.25fr) 14px minmax(0,1.1fr) 14px 122px;column-gap:8px;align-items:center;padding:0 24px">
+              <span></span><span>If this happens</span><span></span><span>Then</span><span></span><span>Within</span>
+            </div>
+            <sc-for list="{{trGroups}}" as="g" hint-placeholder-count="4">
+              <sc-if value="{{g.show}}" hint-placeholder-val="{{ true }}">
+                <div style="display:flex;align-items:baseline;gap:8px;padding:7px 24px;background:#f1f1ed;border-bottom:1px solid #e6e6e1">
+                  <span style="font-size:13px;font-weight:600">{{g.name}}</span><span style="font-size:12px;color:#5b5b57">{{g.count}}</span>
+                </div>
+                <sc-for list="{{g.rows}}" as="t" hint-placeholder-count="3">
+                  <div class="tl {{t.cls}}" onClick="{{t.pick}}" style="display:grid;grid-template-columns:18px minmax(0,1.25fr) 14px minmax(0,1.1fr) 14px 122px;column-gap:8px;align-items:center;padding:0 24px;min-height:52px;padding-top:8px;padding-bottom:8px;border-bottom:1px solid #ecece8">
+                    <span>
+                      <sc-if value="{{t.isReview}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8a5a00" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Needs review"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.2v.1"/></svg></sc-if>
+                    </span>
+                    <div style="min-width:0">
+                      <div style="display:flex;align-items:center;gap:10px;min-width:0">
+                        <sc-if value="{{t.manual}}" hint-placeholder-val="{{ true }}"><span class="trgw"><button class="bz" onClick="{{t.open}}" aria-label="Mark as happened: {{t.if}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="bolt"><path d="M13 2L4.5 13.5H11L10 22l8.5-11.5H12z"/></svg></button><span class="trgtip" role="tooltip">Mark as happened</span></span></sc-if>
+                        <sc-if value="{{t.done}}" hint-placeholder-val="{{ false }}"><span class="trgw"><button class="bz done" onClick="{{t.pick}}" aria-label="{{t.happened}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="bolt"><path d="M13 2L4.5 13.5H11L10 22l8.5-11.5H12z"/></svg></button><span class="trgtip" role="tooltip">{{t.happened}}</span></span></sc-if>
+                        <sc-if value="{{t.auto}}" hint-placeholder-val="{{ false }}"><span style="width:28px;height:28px;flex:none;display:flex;align-items:center;justify-content:center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#6b6b66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span></sc-if>
+                        <button onClick="{{t.pick}}" style="min-width:0;font-size:14px;font-weight:600;line-height:1.3;text-align:left">{{t.if}}</button>
+                      </div>
+                    </div>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a3a39d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="justify-self:center"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                    <button onClick="{{t.pick}}" style="min-width:0;font-size:14px;line-height:1.3;text-align:left">{{t.then}}</button>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a3a39d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="justify-self:center"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+                    <div style="min-width:0;font-size:14px;line-height:1.3"><span style="font-weight:600">{{t.win}}</span><sc-if value="{{t.hasDue}}" hint-placeholder-val="{{ false }}"><div style="font-size:12px;color:#5b5b57">{{t.dueShort}}</div></sc-if></div>
+                  </div>
+                </sc-for>
+              </sc-if>
+            </sc-for>
+            <sc-if value="{{trEmpty}}" hint-placeholder-val="{{ false }}">
+              <div style="padding:64px 0;text-align:center">
+                <div style="font-size:16px;font-weight:500">No if-then clauses match</div>
+                <p style="margin:6px 0 16px;font-size:14px;color:#5b5b57">Try a different word, or remove a filter.</p>
+                <button onClick="{{clearAll}}" style="height:36px;padding:0 16px;border:1px solid #151515;border-radius:999px;font-size:14px;font-weight:500">Clear search and filters</button>
+              </div>
+            </sc-if>
+          </div>
+        </sc-if>
+      </div>
+    </main>
+
+
+    <!-- INSPECTOR -->
+    <aside class="pane" aria-label="Clause details" style="width:360px;flex:none;border-left:1px solid #e6e6e1;overflow:auto;padding:16px 24px 32px">
+      <sc-if value="{{hasPick}}" hint-placeholder-val="{{ true }}">
+        <div style="display:flex;justify-content:flex-end">
+          <button style="display:flex;align-items:center;gap:8px;height:36px;padding:0 14px;border:1px solid #d3d3cc;border-radius:999px;font-size:13px;font-weight:500">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>View all text</button>
+        </div>
+        <sc-if value="{{ip.canConfirm}}" hint-placeholder-val="{{ true }}">
+        <div style="margin-top:16px;padding:12px 14px;border-radius:12px;background:{{ip.bannerBg}}">
+          <div style="font-size:14px;font-weight:600;color:{{ip.bannerInk}}">{{ip.statusLabel}}</div>
+          <div style="margin-top:2px;font-size:13px;line-height:1.45;color:#3d3d3a">{{ip.statusNote}}</div>
+        </div>
+        </sc-if>
+        <h2 style="margin:20px 0 8px;font-size:24px;line-height:1.2;font-weight:500;letter-spacing:-.01em">{{ip.title}}</h2>
+        <button style="font-size:13px;font-weight:500;text-decoration:underline;text-align:left">{{ip.source}}</button>
+        <blockquote style="margin:16px 0 0;padding:14px 16px;border-radius:12px;background:#f7f7f4;font-family:'Source Serif 4',Georgia,serif;font-size:15px;line-height:1.6;color:#2a2a28">“{{ip.pre}}<mark style="background:#fbe9a6;color:inherit">{{ip.hl}}</mark>{{ip.post}}”</blockquote>
+        <dl style="margin:20px 0 0;display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px 12px;font-size:14px">
+          <sc-for list="{{ip.fields}}" as="fd" hint-placeholder-count="3">
+            <dt style="color:#5b5b57;display:flex;align-items:center;gap:5px">{{fd.k}}<sc-if value="{{fd.hasDef}}" hint-placeholder-val="{{ false }}"><span class="tip"><button class="tipbtn" aria-label="What does {{fd.v}} mean?"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.6" r=".6" fill="currentColor"/></svg></button><span class="tipbox" role="tooltip"><b>{{fd.v}}</b><br>{{fd.def}}</span></span></sc-if></dt>
+            <dd style="margin:0">{{fd.v}}</dd>
+          </sc-for>
+        </dl>
+        <div style="margin-top:24px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <sc-if value="{{ip.canConfirm}}" hint-placeholder-val="{{ true }}">
+            <button onClick="{{confirm}}" style="height:44px;padding:0 24px;border-radius:999px;background:#151515;color:#fff;font-size:14px;font-weight:600">Confirm and next</button>
+          </sc-if>
+          <sc-if value="{{ip.trigShow}}" hint-placeholder-val="{{ false }}"><button class="trg" onClick="{{ip.trigAct}}" style="height:44px;padding:0 18px 0 14px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="bolt"><path d="M13 2L4.5 13.5H11L10 22l8.5-11.5H12z"/></svg>{{ip.trigLabel}}</button></sc-if>
+          <button style="display:flex;align-items:center;gap:8px;height:44px;padding:0 18px;border:1px solid #cfcfc8;border-radius:999px;font-size:14px;font-weight:500">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Edit</button>
+          <button onClick="{{dismiss}}" style="height:44px;padding:0 6px;font-size:13px;text-decoration:underline;color:#3d3d3a">Dismiss</button>
+        </div>
+      </sc-if>
+    </aside>
+  </div>
+  <sc-if value="{{dlgOpen}}" hint-placeholder-val="{{ false }}">
+    <div style="position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:16px">
+      <button aria-label="Cancel" onClick="{{dlgClose}}" style="position:absolute;inset:0;background:rgba(20,20,19,.42);cursor:default"></button>
+      <div role="dialog" aria-modal="true" aria-labelledby="dlgTitle" style="position:relative;width:100%;max-width:440px;padding:24px;border-radius:16px;background:#fff;box-shadow:0 24px 64px rgba(0,0,0,.28)">
+        <h2 id="dlgTitle" style="margin:0 0 8px;font-size:20px;font-weight:600">Confirm this happened</h2>
+        <p style="margin:0;font-size:14px;line-height:1.5;color:#3d3d3a">You’re confirming that this has happened: <strong style="color:#151515">{{dlg.trig}}</strong></p>
+        <label for="dlgDate" style="display:block;margin-top:18px;font-size:13px;font-weight:500">When did it happen?</label>
+        <input id="dlgDate" type="date" max="2026-12-12" value="{{dlgDate}}" onChange="{{onDlgDate}}" style="margin-top:6px;height:44px;width:100%;padding:0 12px;border:1px solid #cfcfc8;border-radius:10px;background:#fff;font-size:15px">
+        <div style="margin-top:6px;font-size:12px;color:#5b5b57">Today is selected. Pick an earlier date if it already happened.</div>
+        <div style="margin-top:16px;padding:12px 14px;border-radius:12px;background:#f4f4f0;font-size:14px;line-height:1.5"><span style="font-weight:600">Then:</span> {{dlg.then}}<div style="margin-top:2px;color:#3d3d3a">{{dlg.dueLine}}</div></div>
+        <div style="margin-top:20px;display:flex;justify-content:flex-end;gap:10px">
+          <button onClick="{{dlgClose}}" style="height:44px;padding:0 20px;border:1px solid #cfcfc8;border-radius:999px;font-size:14px;font-weight:500;text-align:center">Cancel</button>
+          <button onClick="{{dlgConfirm}}" style="height:44px;padding:0 22px;border-radius:999px;background:#151515;color:#fff;font-size:14px;font-weight:600;text-align:center;opacity:{{dlgOpacity}}">Confirm</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  state = { view: 'list', fired: {}, dlg: null, dlgDate: '2026-12-12', sel: 'all', q: '', types: [], dated: false, status: 'all', groupBy: 'file', fold: {}, sort: { key: null, dir: 'asc' }, pick: 'a1', done: {}, gone: {}, menu: false };
+
+  data() {
+    if (this.D) return this.D;
+    const files = {
+      f1: { name: 'Master Services Agreement', ext: 'docx', title: 'Master Services Agreement', nick: 'MSA' },
+      f2: { name: 'SaaS Subscription Agreement', ext: 'pdf', title: 'Software-as-a-Service Subscription Agreement', nick: 'SaaS' },
+      f3: { name: 'Mutual NDA', ext: 'docx', title: 'Mutual Non-Disclosure Agreement', nick: 'NDA' },
+      f4: { name: 'Contractor Agreement', ext: 'pdf', title: 'Contractor Agreement', nick: 'Contractor' },
+      f5: { name: 'Advisor Agreement', ext: 'docx', title: 'Advisor Agreement', nick: 'Advisor' }
+    };
+    const DL = ['Deadline', 'Renewal', 'Cancellation', 'Payment'];
+    const TYPEDEF = {
+      'Payment': 'Money one side must pay the other, including late fees.',
+      'Deadline': 'An action that must happen within a set time or by a set date.',
+      'Renewal': 'The contract renews on its own unless someone gives notice first.',
+      'Cancellation': 'A side can end the contract early by giving notice.',
+      'End date': 'The date the contract or project ends or expires.',
+      'Liability': 'A limit on who pays, and how much, if something goes wrong.',
+      'Confidentiality': 'Information that must be kept private, including personal data.',
+      'Ownership': 'Who owns the work, ideas or shares, and when ownership passes.',
+      'Notice': 'How official messages between the sides must be sent.',
+      'Ongoing duty': 'Something a side must keep doing, with no single due date.'
+    };
+    const MAP = { 'Late fee': 'Payment', 'Response time': 'Deadline', 'Term': 'End date', 'Data': 'Confidentiality', 'Vesting': 'Ownership', 'Obligation': 'Ongoing duty' };
+    const C = (id, f, st, title, type0, term, art, sec, page, pre, hl, post, who, both, due) => ({ id, f, st, title, type: (id === 'v1' ? 'Ownership' : (MAP[type0] || type0)), term, art, sec, page, pre, hl, post, who: who || '', both: !!both, due: due || '', dated: DL.indexOf(MAP[type0] || type0) > -1 || !!due });
+    const clauses = [
+      C('m1','f1','ok','Invoices are due 30 days after the invoice date.','Payment','30 days','Article 4 Fees','§4.1',3,'4.1 Fees. ','Each invoice is due thirty (30) days after the invoice date','; Customer shall pay in the currency stated in the Order Form.','Customer'),
+      C('m2','f1','ok','Either side can cancel with 60 days’ notice.','Cancellation','60 days’ notice','Article 11 Term','§11.2',9,'11.2 ','Either party may terminate this Agreement for convenience on sixty (60) days’ written notice','.','Either side'),
+      C('m3','f1','bad','Notice is needed 90 days before renewal, but the renewal date wasn’t found.','Renewal','90 days before','Article 11 Term','§11.1',9,'11.1 The Agreement renews for successive one-year terms ','unless a party gives notice of non-renewal at least ninety (90) days before the end of the then-current term','.','Either side',false,'2027-01-15'),
+      C('m4','f1','ok','Provider fixes urgent problems within 4 hours.','Response time','4 hours','Article 6 Support','§6.3',6,'6.3 Provider shall begin work on a Severity 1 issue ','within four (4) hours of notice','.','Provider'),
+      C('m5','f1','ok','Provider’s total liability is capped at 12 months of fees.','Liability','12 months of fees','Article 9 Liability','§9.2',8,'9.2 ','Provider’s aggregate liability shall not exceed the fees paid in the twelve (12) months before the claim','.','Provider'),
+      C('m6','f1','bad','Customer must report problems within 10 days.','Deadline','10 days','Article 6 Support','§6.5',7,'6.5 Customer must report any defect ','promptly and in any event within ten (10) days of discovery','.','Customer'),
+      C('m7','f1','ok','Initial term ends on June 30, 2027.','Term','Jun 30, 2027','Article 11 Term','§11.3',9,'11.3 The initial term ','ends on June 30, 2027','.','Both sides',false,'2027-06-30'),
+      C('a1','f2','review','Pay late and you owe 1% more each month.','Late fee','1% a month','Article 3 Fees And Payment','§3.2',2,'3.2 Payment. Invoices are due thirty (30) days from the invoice date in the currency stated in the Order Form. ','Late amounts accrue interest at 1% per month or the highest lawful rate, whichever is lower.',' Customer shall pay by ACH, wire or EFT; credit-card payments incur a 3% surcharge.','Whoever pays late'),
+      C('a2','f2','ok','Provider must act within 30 days here.','Response time','30 days','Article 2 Access And Use Rights','§2.4',2,'2.4 Provider shall ','correct any reported non-conformity within thirty (30) days','.','Provider',true),
+      C('a3','f2','ok','Dispute an invoice within 15 days.','Deadline','15 days','Article 3 Fees And Payment','§3.5',2,'3.5 Customer must ','notify Provider of any disputed amount within fifteen (15) days of the invoice date','.','Customer',true),
+      C('a4','f2','review','Report a security issue within 60 days.','Deadline','60 days','Article 6 Security And Data Protection','§6.4',4,'6.4 ','Customer shall act on any security finding within sixty (60) days of notice','.','Customer',true),
+      C('a5','f2','review','Customer can cancel with 30 days’ notice.','Cancellation','30 days’ notice','Article 8 Warranties And Disclaimers','§8.1',5,'8.1 ','Customer may cancel on thirty (30) days’ notice if Provider breaches a warranty','.','Customer'),
+      C('a6','f2','bad','Notice is needed 60 days before renewal, but the renewal date wasn’t found.','Renewal','60 days before','Article 10 Term And Termination','§10.2',6,'10.2 ','Notice of non-renewal is required sixty (60) days before the Renewal Date','.','Either side',false,'2027-01-01'),
+      C('a7','f2','ok','A party can cancel with 30 days’ notice.','Cancellation','30 days’ notice','Article 10 Term And Termination','§10.3',6,'10.3 ','Either party may cancel on thirty (30) days’ written notice','.','Either side',true),
+      C('a8','f2','ok','Any notice must go by email.','Notice','By email','Article 11 General','§11.6',7,'11.6 ','All notices must be given by email to the addresses in the Order Form','.','Either side',true),
+      C('a9','f2','review','Customer can cancel with 90 days’ notice.','Cancellation','90 days’ notice','Article 12 Special Terms For Customer’s Order','§12.4',8,'12.4 ','Customer may cancel the Order on ninety (90) days’ notice','.','Customer'),
+      C('a10','f2','review','Data Processing Addendum applies to personal data.','Data','Addendum','Article 6 Security And Data Protection','§6.1',4,'6.1 ','The Data Processing Addendum at the link below applies to all personal data Provider handles for Customer','.','Provider'),
+      C('a11','f2','ok','Subscription renews on March 1, 2027.','Renewal','Mar 1, 2027','Article 10 Term And Termination','§10.1',6,'10.1 The subscription ','renews on March 1, 2027','.','Both sides',false,'2027-03-01'),
+      C('n1','f3','ok','Keep shared information secret for 3 years.','Confidentiality','3 years','Article 4 Term Of Secrecy','§4',2,'4. ','Each party shall protect Confidential Information for three (3) years after disclosure','.','Both sides'),
+      C('n2','f3','ok','Return or delete material within 30 days of a request.','Deadline','30 days','Article 6 Return Of Materials','§6',3,'6. ','On request, the recipient shall return or destroy Confidential Information within thirty (30) days','.','Recipient'),
+      C('n3','f3','ok','Either side can end the agreement with 30 days’ notice.','Cancellation','30 days’ notice','Article 7 Term','§7.2',3,'7.2 ','Either party may end this Agreement on thirty (30) days’ written notice','.','Either side'),
+      C('n4','f3','ok','Legal disclosure is allowed if the other side is told first.','Confidentiality','Tell them first','Article 5 Exceptions','§5.3',3,'5.3 ','A party compelled by law may disclose, after giving the other party prompt written notice','.','Recipient'),
+      C('n5','f3','ok','Notices must go by email or courier.','Notice','Email or courier','Article 9 General','§9.4',4,'9.4 ','Notices must be sent by email or recognized courier','.','Either side'),
+      C('n6','f3','ok','Agreement expires on December 31, 2027.','Term','Dec 31, 2027','Article 7 Term','§7.1',3,'7.1 This Agreement ','expires on December 31, 2027','.','Both sides',false,'2027-12-31'),
+      C('a12','f2','ok','Uptime below 99.9% earns a service credit within 30 days.','Payment','99.9% uptime','Article 5 Service Levels','§5.2',3,'5.2 If monthly uptime falls below 99.9%, ','Provider shall issue a service credit within thirty (30) days',' of the month end.','Provider'),
+      C('m8','f1','ok','Work counts as accepted if the customer doesn’t object within 10 days.','Deadline','10 days','Article 5 Delivery','§5.4',5,'5.4 ','Deliverables are deemed accepted unless Customer objects in writing within ten (10) days of delivery','.','Customer'),
+      C('c1','f4','review','Contractor invoices monthly; client pays within 45 days.','Payment','45 days','Article 3 Fees','§3.1',2,'3.1 Contractor shall invoice monthly and ','Client shall pay within forty-five (45) days of receipt','.','Client'),
+      C('c2','f4','review','Late payment adds a 2% fee.','Late fee','2% once','Article 3 Fees','§3.3',2,'3.3 ','A late payment incurs a one-time fee of two percent (2%)',' of the overdue amount.','Client',true),
+      C('c3','f4','review','Either side can end the contract with 14 days’ notice.','Cancellation','14 days’ notice','Article 8 Termination','§8.1',5,'8.1 ','Either party may terminate on fourteen (14) days’ written notice','.','Either side',true),
+      C('c4','f4','review','Contractor gives 30 days’ notice before changing the scope.','Deadline','30 days','Article 2 Services','§2.5',1,'2.5 ','Contractor shall give thirty (30) days’ notice before any change to the scope of work','.','Contractor'),
+      C('c10','f4','review','Client has 15 days to respond after a scope-change notice.','Response time','15 days after notice','Article 2 Services','§2.6',1,'2.6 If Contractor gives written notice of a change to the scope of work, ','Client shall approve or object within fifteen (15) days of receiving the notice','.','Client'),
+      C('c5','f4','review','Work belongs to the client once it is paid for.','Ownership','Once paid','Article 5 Ownership','§5.1',3,'5.1 ','Ownership of the Work Product transfers to Client upon payment in full','.','Client',true),
+      C('c6','f4','review','Contractor keeps client information secret for 5 years.','Confidentiality','5 years','Article 6 Confidentiality','§6.2',4,'6.2 ','Contractor shall protect Client information for five (5) years','.','Contractor'),
+      C('c7','f4','review','Insurance must be renewed every year.','Renewal','Yearly','Article 7 Insurance','§7.4',4,'7.4 ','Contractor shall renew its insurance ','annually and provide proof on request','.','Contractor',false,'2027-03-31'),
+      C('c8','f4','review','Proof of insurance is due Dec 5, 2026.','Deadline','Dec 5, 2026','Article 7 Insurance','§7.2',4,'7.2 Contractor shall deliver proof of insurance ','by December 5, 2026','.','Contractor',false,'2026-12-05'),
+      C('c9','f4','ok','Project ends on April 30, 2027.','Term','Apr 30, 2027','Article 8 Termination','§8.4',5,'8.4 The project ','ends on April 30, 2027','.','Both sides',false,'2027-04-30'),
+      C('v1','f5','ok','Advisor shares vest over 24 months.','Term','24 months','Article 3 Equity','§3.1',2,'3.1 ','The Advisor Shares vest in equal monthly installments over twenty-four (24) months','.','Advisor'),
+      C('v2','f5','ok','Advisor can leave with 30 days’ notice.','Cancellation','30 days’ notice','Article 6 Termination','§6.1',3,'6.1 ','The Advisor may resign on thirty (30) days’ written notice','.','Advisor'),
+      C('v3','f5','bad','Equity offer expires if not accepted within 60 days.','Deadline','60 days','Article 3 Equity','§3.4',2,'3.4 This grant ','lapses if not accepted within sixty (60) days of the Effective Date','.','Advisor',false,'2027-01-11'),
+      C('v4','f5','ok','Advisor attends one meeting each month.','Obligation','1 a month','Article 2 Services','§2.2',1,'2.2 ','The Advisor shall attend one (1) meeting per month','.','Advisor'),
+      C('v5','f5','ok','Advisor keeps company information secret.','Confidentiality','Ongoing','Article 5 Confidentiality','§5',3,'5. ','The Advisor shall keep all Company information confidential','.','Advisor'),
+      C('v6','f5','ok','First batch of shares vests on January 1, 2027.','Vesting','Jan 1, 2027','Article 3 Equity','§3.2',2,'3.2 The first twenty-five percent vests ','on January 1, 2027','.','Advisor',false,'2027-01-01')
+    ];
+    const KIND = {
+      event: { n: 'After an event', d: 'Something happens, then a clock starts.' },
+      breach: { n: 'After a breach', d: 'A missed duty starts a time to fix it.' },
+      limit: { n: 'When a limit is crossed', d: 'A number passes a set threshold, like uptime or spend.' },
+      silence: { n: 'When nobody responds', d: 'No reply in time, so a default applies.' },
+      before: { n: 'Before a date', d: 'Act ahead of a known date, like a renewal.', auto: true },
+      repeats: { n: 'On a schedule', d: 'Happens again and again, like every year.', auto: true },
+      survives: { n: 'After the contract ends', d: 'A duty carries on for a set time after the end.' }
+    };
+    const COND = {
+      c10: { kind: 'event', if: 'Contractor gives written notice of a scope change', then: 'Client approves or objects', who: 'Client', days: 15, miss: '' },
+      c1: { kind: 'event', if: 'Contractor sends a monthly invoice', then: 'Client pays it', who: 'Client', days: 45, miss: 'A 2% late fee applies' },
+      a2: { kind: 'event', if: 'Customer reports a problem', then: 'Provider fixes it', who: 'Provider', days: 30, miss: '' },
+      a3: { kind: 'event', if: 'Customer receives an invoice', then: 'Customer disputes any wrong amount', who: 'Customer', days: 15, miss: 'Invoice is treated as accepted' },
+      n2: { kind: 'event', if: 'The other side asks for its materials back', then: 'Return or delete them', who: 'Recipient', days: 30, miss: '' },
+      m6: { kind: 'event', if: 'Customer finds a defect', then: 'Customer reports it', who: 'Customer', days: 10, miss: 'Customer may lose the right to claim' },
+      v2: { kind: 'event', if: 'Advisor gives notice of leaving', then: 'The agreement ends', who: 'Advisor', days: 30, miss: '' },
+      a5: { kind: 'breach', if: 'Provider breaches a warranty', then: 'Provider fixes it', who: 'Provider', days: 30, miss: 'Customer may cancel' },
+      a12: { kind: 'limit', if: 'Monthly uptime falls below 99.9%', then: 'Provider issues a service credit', who: 'Provider', days: 30, miss: '' },
+      m8: { kind: 'silence', if: 'Provider delivers the work', then: 'Customer accepts or objects', who: 'Customer', days: 10, miss: 'Work counts as accepted' },
+      a6: { kind: 'before', if: 'Subscription renews Mar 1, 2027', then: 'Send notice not to renew', who: 'Either side', days: 60, anchor: '2027-03-01', win: '60 days before', miss: 'Renews for another term' },
+      m3: { kind: 'before', if: 'Initial term ends Jun 30, 2027', then: 'Send notice not to renew', who: 'Either side', days: 90, anchor: '2027-06-30', win: '90 days before', miss: 'Renews for another year' },
+      c7: { kind: 'repeats', if: 'Every year', then: 'Renew insurance and send proof', who: 'Contractor', next: '2027-03-31', win: 'Every year', miss: '' },
+      n1: { kind: 'survives', if: 'The agreement ends', then: 'Keep shared information secret', who: 'Both sides', days: 1095, win: '3 years', phrase: 'for 3 years', until: true, miss: '' },
+      c6: { kind: 'survives', if: 'The contract ends', then: 'Keep client information secret', who: 'Contractor', days: 1825, win: '5 years', phrase: 'for 5 years', until: true, miss: '' }
+    };
+    const shiftIso = (a, n) => { const q = a.split('-').map(Number), d = new Date(Date.UTC(q[0], q[1] - 1, q[2] + n)); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); };
+    clauses.forEach(c => { const k = COND[c.id]; if (k) {
+      k.win = k.win || (k.days + ' days'); k.phrase = k.phrase || ('within ' + k.days + ' days');
+      c.cond = k; c.dated = true;
+      if (k.kind === 'before') c.due = shiftIso(k.anchor, -k.days);
+      if (k.kind === 'repeats') c.due = k.next;
+    } });
+    const byId = {}; clauses.forEach(c => byId[c.id] = c);
+    const types = Array.from(new Set(clauses.map(c => c.type))).sort();
+    return (this.D = { KIND, TYPEDEF, files, order: ['f1','f2','f3','f4','f5'], clauses, byId, types });
+  }
+
+  renderVals() {
+    const s = this.state, D = this.data(), set = (o) => this.setState(o);
+    const stOf = c => (s.done[c.id] || c.st === 'ok') ? 'ok' : 'review';
+    const MN = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    const TODAY = Date.UTC(2026, 11, 12);
+    const parts = iso => iso.split('-').map(Number);
+    const pad = n => (n < 10 ? '0' : '') + n;
+    const addDays = (iso, n) => { const a = parts(iso), d = new Date(Date.UTC(a[0], a[1] - 1, a[2] + n)); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()); };
+    const dueOf = c => c.due || (c.cond && s.fired[c.id] ? addDays(s.fired[c.id], c.cond.days) : '');
+    const q = s.q.trim().toLowerCase();
+    const live = D.clauses.filter(c => !s.gone[c.id]);
+    const base = live.filter(c => {
+      if (s.sel !== 'all' && c.f !== s.sel) return false;
+      if (s.types.length && s.types.indexOf(c.type) < 0) return false;
+      if (s.dated && !c.dated) return false;
+      if (q && (c.title + ' ' + c.type + ' ' + c.term + ' ' + c.pre + c.hl + c.post + ' ' + D.files[c.f].name).toLowerCase().indexOf(q) < 0) return false;
+      return true;
+    });
+    const isTL = s.view === 'timeline', isTR = s.view === 'triggers';
+    const stat = s.status === 'renew' && !isTL ? 'all' : (s.status === 'ok' ? 'all' : s.status);
+    const noDate = base.filter(c => !dueOf(c)).length;
+    const baseV = isTL ? base.filter(c => dueOf(c)) : isTR ? base.filter(c => c.cond) : base;
+    const nOk = baseV.filter(c => stOf(c) === 'ok').length;
+    let list = baseV.filter(c => stat === 'all' || (stat === 'renew' ? c.type === 'Renewal' : stOf(c) !== 'ok'));
+    const nRenew = baseV.filter(c => c.type === 'Renewal').length;
+    const rank = { bad: 0, review: 1, ok: 2 };
+    if (s.sort.key) {
+      const k = s.sort.key, d = s.sort.dir === 'asc' ? 1 : -1;
+      list = list.slice().sort((a, b) => {
+        const x = k === 'status' ? rank[stOf(a)] : String(a[k]).toLowerCase();
+        const y = k === 'status' ? rank[stOf(b)] : String(b[k]).toLowerCase();
+        return x < y ? -d : x > y ? d : 0;
+      });
+    }
+    const searching = !!q || s.types.length > 0 || s.dated;
+    const byFile = s.groupBy === 'file' && s.sel === 'all';
+    const byType = s.groupBy === 'type';
+    let buckets = [];
+    if (byFile) buckets = D.order.map(id => ({ id, name: D.files[id].name, items: list.filter(c => c.f === id) }));
+    else if (byType) buckets = D.types.map(t => ({ id: 't:' + t, name: t, items: list.filter(c => c.type === t) }));
+    else buckets = [{ id: 'all', name: '', items: list }];
+    buckets = buckets.filter(b => b.items.length);
+    const grouped = byFile || byType;
+    const flat = [];
+    const groups = buckets.map(b => {
+      const open = searching || !s.fold[b.id];
+      const pend = b.items.filter(c => stOf(c) !== 'ok').length;
+      const rows = b.items.map(c => {
+        const st = stOf(c);
+        if (open) flat.push(c.id);
+        return {
+          title: c.title, type: c.type, term: c.term,
+          where: (s.sel === 'all' && !byFile ? D.files[c.f].nick + ' ' : '') + c.sec,
+          cls: c.id === s.pick ? 'sel' : '', isReview: st === 'review',
+          pick: () => set({ pick: c.id })
+        };
+      });
+      return {
+        name: b.name, count: b.items.length + (b.items.length === 1 ? ' clause' : ' clauses'),
+        showHead: grouped, open: open, rot: open ? 'rotate(90deg)' : 'rotate(0deg)',
+        hasPending: pend > 0, pending: pend + ' need review', rows,
+        toggle: () => { const f = Object.assign({}, s.fold); f[b.id] = !f[b.id]; set({ fold: f }); }
+      };
+    });
+    const dayDiff = iso => { const a = parts(iso); return Math.round((Date.UTC(a[0], a[1] - 1, a[2]) - TODAY) / 864e5); };
+    const short = iso => { const a = parts(iso); return MN[a[1] - 1].slice(0, 3) + ' ' + a[2]; };
+    const full = iso => short(iso) + ', ' + parts(iso)[0];
+    const tlItems = isTL ? list.filter(c => dueOf(c)).sort((a, b) => dueOf(a) < dueOf(b) ? -1 : dueOf(a) > dueOf(b) ? 1 : 0) : [];
+    const tlMap = [];
+    tlItems.forEach(c => {
+      const dd = dayDiff(dueOf(c)), a = parts(dueOf(c)), key = dd < 0 ? 'overdue' : a[0] + '-' + a[1];
+      let g = tlMap.filter(x => x.key === key)[0];
+      if (!g) { g = { key, name: dd < 0 ? 'Overdue' : MN[a[1] - 1] + ' ' + a[0], items: [] }; tlMap.push(g); }
+      g.items.push(c);
+    });
+    const tlGroups = tlMap.map(g => {
+      const pend = g.items.filter(c => stOf(c) !== 'ok').length;
+      return {
+        name: g.name, count: g.items.length + (g.items.length === 1 ? ' date' : ' dates'), hasPending: pend > 0, pending: pend + ' need review',
+        rows: g.items.map(c => {
+          const dd = dayDiff(dueOf(c)), n = Math.abs(dd);
+          return {
+            title: c.title, day: short(dueOf(c)), meta: c.type + ' · ' + D.files[c.f].nick + ' ' + c.sec + (c.cond && s.fired[c.id] ? ' · triggered ' + short(s.fired[c.id]) : ''),
+            rel: dd < 0 ? n + (n === 1 ? ' day ago' : ' days ago') : dd === 0 ? 'Today' : dd === 1 ? 'Tomorrow' : 'in ' + dd + ' days',
+            cls: c.id === s.pick ? 'sel' : '', isReview: stOf(c) !== 'ok', pick: () => set({ pick: c.id })
+          };
+        })
+      };
+    });
+    const relText = dd => dd < 0 ? Math.abs(dd) + (Math.abs(dd) === 1 ? ' day ago' : ' days ago') : dd === 0 ? 'today' : dd === 1 ? 'tomorrow' : 'in ' + dd + ' days';
+    const trItems = isTR ? list.filter(c => c.cond) : [];
+    const trGroups = Object.keys(D.KIND).map(k => {
+      const items = trItems.filter(c => c.cond.kind === k);
+      return { name: D.KIND[k].n, def: D.KIND[k].d, count: items.length, show: items.length > 0, rows: items.map(c => {
+        const f = s.fired[c.id], auto = !!D.KIND[k].auto, k2 = c.cond;
+        const d = auto ? c.due : (f ? addDays(f, k2.days) : '');
+        let st;
+        if (auto) st = (k === 'repeats' ? 'Next ' : 'Act by ') + short(d) + ' · ' + relText(dayDiff(d));
+        else if (f) st = (k2.until ? 'Until ' : 'Due ') + short(d) + ' · ' + relText(dayDiff(d));
+        else st = 'Not started';
+        return {
+          cls: (c.id === s.pick ? 'sel' : '') + (s.dlg === c.id ? ' arm' : ''), isReview: stOf(c) !== 'ok',
+          if: k2.if, then: k2.then,
+          win: k2.win, hasDue: !!d, dueShort: d ? (auto ? '' : (k2.until ? 'until ' : 'due ')) + short(d) : '',
+          happened: f ? 'Happened ' + short(f) : '',
+          manual: !auto && !f, done: !auto && !!f, auto,
+          pick: () => set({ pick: c.id }), open: () => set({ dlg: c.id, dlgDate: '2026-12-12' }),
+          undo: () => { const x = Object.assign({}, s.fired); delete x[c.id]; set({ fired: x }); },
+          goTimeline: () => set({ view: 'timeline', pick: c.id })
+        };
+      }) };
+    });
+    const dlgC = s.dlg ? D.byId[s.dlg] : null;
+    const okDate = /^\d{4}-\d{2}-\d{2}$/.test(s.dlgDate);
+    const dlg = dlgC ? { trig: dlgC.cond.if, then: dlgC.cond.then + ' ' + dlgC.cond.phrase + '.', dueLine: okDate ? (dlgC.cond.until ? 'Until ' : 'Due ') + full(addDays(s.dlgDate, dlgC.cond.days)) + ' · ' + relText(dayDiff(addDays(s.dlgDate, dlgC.cond.days))) : 'Pick a date to see the due date.' } : { trig: '', then: '', dueLine: '' };
+    if (isTL) { flat.length = 0; tlItems.forEach(c => flat.push(c.id)); }
+    const openCount = groups.filter(g => g.open).length;
+    const foldAll = () => {
+      const f = {}; if (openCount > 0) buckets.forEach(b => f[b.id] = true); set({ fold: f });
+    };
+    const bulkIds = list.filter(c => stOf(c) === 'review' && c.both).map(c => c.id);
+
+    const fileList = D.order.map(id => {
+      const own = live.filter(c => c.f === id);
+      const rev = own.filter(c => stOf(c) !== 'ok').length;
+      return {
+        name: D.files[id].name, cls: s.sel === id ? 'on' : '',
+        hasSub: rev > 0, sub: rev + ' need review', subColor: '#8a5a00',
+        tag: D.files[id].ext === 'pdf' ? 'PDF' : 'W', tagSize: D.files[id].ext === 'pdf' ? 8 : 12,
+        ink: D.files[id].ext === 'pdf' ? '#c62828' : '#1f5fbf',
+        pick: () => set({ sel: s.sel === id ? 'all' : id })
+      };
+    });
+
+    const tokens = [];
+    s.types.forEach(t => tokens.push({ label: 'Type: ' + t, aria: 'Remove filter Type: ' + t, remove: () => set({ types: s.types.filter(x => x !== t) }) }));
+    if (s.dated) tokens.push({ label: 'Has a deadline', aria: 'Remove filter Has a deadline', remove: () => set({ dated: false }) });
+    const typeList = D.types.map(t => ({ name: t, def: D.TYPEDEF[t] || '', on: s.types.indexOf(t) > -1, toggle: () => set({ types: s.types.indexOf(t) > -1 ? s.types.filter(x => x !== t) : s.types.concat([t]) }) }));
+
+    const sortBy = k => () => {
+      const c = s.sort; let n;
+      if (c.key !== k) n = { key: k, dir: 'asc' }; else if (c.dir === 'asc') n = { key: k, dir: 'desc' }; else n = { key: null, dir: 'asc' };
+      set({ sort: n });
+    };
+    const arrow = k => s.sort.key === k ? (s.sort.dir === 'asc' ? '↑' : '↓') : '';
+    const aria = k => s.sort.key === k ? (s.sort.dir === 'asc' ? 'ascending' : 'descending') : 'none';
+
+    // inspector
+    const p = D.byId[s.pick];
+    let ip = {}; let hasPick = false;
+    const next = () => {
+      const i = flat.indexOf(s.pick);
+      for (let j = i + 1; j < flat.length; j++) if (stOf(D.byId[flat[j]]) !== 'ok') return flat[j];
+      for (let j = 0; j < i; j++) if (stOf(D.byId[flat[j]]) !== 'ok') return flat[j];
+      return s.pick;
+    };
+    if (p && !s.gone[p.id]) {
+      hasPick = true;
+      const st = stOf(p);
+      const fields = [{ k: 'Type', v: p.type, hasDef: true, def: D.TYPEDEF[p.type] }, { k: 'Key term', v: p.term }];
+      if (dueOf(p)) fields.splice(1, 0, { k: 'Date', v: full(dueOf(p)) });
+      if (p.cond) { fields.push({ k: 'If', v: p.cond.if }); fields.push({ k: 'Then', v: p.cond.then }); fields.push({ k: 'Within', v: p.cond.win }); if (p.cond.miss) fields.push({ k: 'If missed', v: p.cond.miss }); if (s.fired[p.id]) fields.push({ k: 'Happened', v: full(s.fired[p.id]) }); }
+      if (p.who) fields.push({ k: 'Who', v: p.who });
+      ip = {
+        title: p.title, source: p.art + ' · ' + p.sec + ' · p. ' + p.page, pre: p.pre, hl: p.hl, post: p.post, fields,
+        statusLabel: 'Needs review',
+        statusNote: 'Check this against the original wording, then confirm.',
+        bannerBg: '#fdf1d8',
+        bannerInk: '#7a4f00',
+        canConfirm: st !== 'ok',
+        trigShow: !!(p.cond && !D.KIND[p.cond.kind].auto),
+        trigLabel: s.fired[p.id] ? 'Undo happened' : 'Mark as happened',
+        trigAct: () => { if (s.fired[p.id]) { const x = Object.assign({}, s.fired); delete x[p.id]; set({ fired: x }); } else set({ dlg: p.id, dlgDate: '2026-12-12' }); }
+      };
+    }
+
+    return {
+      title: s.sel === 'all' ? 'All contracts' : D.files[s.sel].title,
+      allCls: s.sel === 'all' ? 'on' : '', totalCount: live.length, pickAll: () => set({ sel: 'all' }),
+      fileList, tokens, typeList, q: s.q, hasQ: s.q.length > 0,
+      onQ: e => set({ q: e.target.value }), clearQ: () => set({ q: '' }),
+      menuOpen: s.menu, toggleMenu: () => set({ menu: !s.menu }), dated: s.dated, toggleDated: () => set({ dated: !s.dated }),
+      sortOpts: [['Document order', null], ['Clause, A to Z', 'title'], ['Type', 'type'], ['Needs review first', 'status']].map(o => ({ name: o[0], on: s.sort.key === o[1], pick: () => set({ sort: { key: o[1], dir: 'asc' } }) })),
+      groupOpts: [['File', 'file'], ['Type', 'type'], ['Nothing', 'none']].map(o => ({ name: o[0], on: s.groupBy === o[1], pick: () => set({ groupBy: o[1] }) })),
+      segAll: stat === 'all' ? 'on' : '', segReview: stat === 'review' ? 'on' : '',
+      nAll: baseV.length, nReview: baseV.length - nOk, nOk,
+      setAll: () => set({ status: 'all' }), setReview: () => set({ status: 'review' }),
+      canBulk: bulkIds.length > 0 && stat === 'review', nBulk: bulkIds.length,
+      bulk: () => { const d = Object.assign({}, s.done); bulkIds.forEach(i => d[i] = true); set({ done: d }); },
+      canFold: grouped && groups.length > 0 && !isTL && !isTR, foldLabel: openCount > 0 ? 'Collapse all' : 'Expand all', foldAll,
+      hStatus: sortBy('status'), hTitle: sortBy('title'), hType: sortBy('type'),
+      aStatus: arrow('status'), aTitle: arrow('title'), aType: arrow('type'),
+      sStatus: aria('status'), sTitle: aria('title'), sType: aria('type'),
+      groups, isEmpty: list.length === 0 && !isTL && !isTR,
+      isList: !isTL && !isTR, isTimeline: isTL, isTriggers: isTR, segList: !isTL && !isTR ? 'on' : '', segTL: isTL ? 'on' : '', segTR: isTR ? 'on' : '',
+      setTriggers: () => set({ view: 'triggers', status: stat === 'renew' ? 'all' : stat }), hasSel: s.sel !== 'all', trGroups, trEmpty: isTR && trItems.length === 0,
+      nRenew, segRenew: stat === 'renew' ? 'on' : '', setRenew: () => set({ status: 'renew' }),
+      dlgOpen: !!dlgC, dlg, dlgDate: s.dlgDate, onDlgDate: e => set({ dlgDate: e.target.value }), dlgClose: () => set({ dlg: null }), dlgOpacity: okDate ? 1 : 0.4,
+      dlgConfirm: () => { if (!okDate || !dlgC) return; const x = Object.assign({}, s.fired); x[dlgC.id] = s.dlgDate; set({ fired: x, dlg: null, pick: dlgC.id }); },
+      setList: () => set({ view: 'list', status: stat === 'renew' ? 'all' : stat }), setTimeline: () => set({ view: 'timeline', status: stat }),
+      tlGroups, tlEmpty: isTL && tlItems.length === 0, tlNote: isTL && noDate > 0,
+      noDateText: noDate + (noDate === 1 ? ' clause has' : ' clauses have') + ' no date yet and ' + (noDate === 1 ? 'isn’t' : 'aren’t') + ' shown here. Switch to List to see ' + (noDate === 1 ? 'it' : 'them') + '.',
+      clearAll: () => set({ q: '', types: [], dated: false, status: 'all' }),
+      hasPick, ip,
+      confirm: () => { const d = Object.assign({}, s.done); d[s.pick] = true; const n = next(); set({ done: d, pick: n }); },
+      dismiss: () => { const g = Object.assign({}, s.gone); g[s.pick] = true; set({ gone: g, pick: next() }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

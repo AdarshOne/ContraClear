@@ -20,7 +20,7 @@ export type Cls = 'payment' | 'late' | 'tax' | 'term' | 'renewal' | 'cancel' | '
 export interface Fact { cls: Cls; amt?: number; freq?: 'monthly' | 'yearly' | 'once'; iso?: string; days?: number; biz?: boolean; pct?: number; tax?: boolean; methods?: string[] }
 export type DateKind = 'Due' | 'Renewal' | 'Conditional';
 /** Review-panel fields. trigger/condition/action are always exact text from the clause, or empty. */
-export interface Edits { type?: string; dateKind?: DateKind; date?: string; value?: string; who?: string; trigger?: string; condition?: string; action?: string; /** The quote, when the user moved its ends. */ quote?: string }
+export interface Edits { type?: string; dateKind?: DateKind; date?: string; value?: string; who?: string; trigger?: string; condition?: string; action?: string; /** The quote, when the user moved its ends. */ quote?: string; /** Plain-language line and fixed date (ISO), as the user set them. */ title?: string; iso?: string }
 export interface NotFound { t: string; d: string; s: string }
 export interface Tracked { id: number; kind: string; title: string; who: string; rem: string; txt: string; page: number; anchor?: string }
 export interface Contract {
@@ -34,6 +34,8 @@ export interface Contract {
   docId?: string; versionId?: string; version?: number;
   /** What the user changed on an item in the review panel. */
   edits?: Record<number, Edits>;
+  /** When the user marked a clause's hand-marked triggers as happened: item id → trigger index → ISO date. */
+  fired?: Record<number, Record<number, string>>;
   /** The text was read from a scan by OCR, so wording should be checked carefully. */
   ocr?: boolean;
   /** OCR confidence per page (0–1), for scanned files. */
@@ -52,4 +54,5 @@ export const COL: Record<K, [string, string, string]> = {
 };
 /** Status that drives the UI. One check alone never counts as agreed. */
 export const eff = (it: Item): K => (it.ai === undefined ? (it.k === 'r' || it.k === 'u' ? it.k : 'o') : it.k);
-export const isNeed = (c: Contract, id: number) => { const it = c.items.find(i => i.id === id)!; return c.conf[id] === undefined && !c.dis[id] && !(eff(it) === 'g'); };
+/** Needs review until the user confirms it (handoff: nothing is verified by default). */
+export const isNeed = (c: Contract, id: number) => c.conf[id] === undefined && !c.dis[id];

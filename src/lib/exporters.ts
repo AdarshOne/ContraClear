@@ -1,6 +1,7 @@
 import type { Contract, Item } from './types';
 import { eff, isNeed, COL } from './types';
 import { addDays, fromIso, iso, nextOccurrence, today } from './dates';
+import { toClauses, trigDue } from './clauses';
 export function download(name: string, data: BlobPart, type: string) { const u = URL.createObjectURL(new Blob([data], { type })); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
 export const valueOf = (c: Contract, it: Item) => c.conf[it.id]?.v ?? it.value;
 export const statusOf = (c: Contract, it: Item) => c.dis[it.id] ? 'Dismissed' : c.conf[it.id] ? (c.conf[it.id].how === 'edited' ? 'Edited by you' : 'Confirmed by you') : COL[eff(it)][2];
@@ -15,6 +16,11 @@ export function calEvents(cs: Contract[]): CalEvent[] {
     out.push({ uid: `${c.id}-${it.id}@contraclear`, title, date: iso(d), recur: it.recur, line: it.sentence,
       desc: [it.sentence, `“${it.quote}” ${it.ref}`, it.formula ? 'How: ' + it.formula.join('; ') : '', `Contract: ${c.name}`, 'Not legal advice. Check the clause before you act.'].filter(Boolean).join('\n') });
   }
+  // Triggers the user marked as happened: their due date (or the end of a survival period).
+  for (const cl of toClauses(cs)) { if (cl.review || cl.dismissed) continue; const c = cs.find(x => x.id === cl.cid)!;
+    cl.trigs.forEach((t, i) => { const h = cl.happened[i], d = h && trigDue(t, h); if (!d) return;
+      out.push({ uid: `${cl.cid}-${cl.id}-t${i}@contraclear`, title: `${t.until ? 'Until' : 'Due'}: ${t.then}`, date: d, line: cl.title,
+        desc: [`${t.if} (happened ${h}), so: ${t.then} ${t.phrase}.`, `“${cl.hl}” ${[cl.sec, 'p. ' + cl.page].filter(Boolean).join(' · ')}`, `Contract: ${c.name}`, 'Not legal advice. Check the clause before you act.'].join('\n') }); }); }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 const REM: Record<string, number[]> = { '2 weeks and 2 days before': [14, 2], '1 week before': [7], '1 day before': [1] };

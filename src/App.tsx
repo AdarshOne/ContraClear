@@ -10,7 +10,7 @@ import { sampleContract } from './lib/sample';
 import { iso, today } from './lib/dates';
 import { auth, Locked, Notice, Setup, Welcome } from './ui/Gate';
 import { Drop, Processing, type Job } from './ui/Add';
-import { Workspace } from './ui/Workspace';
+import { Dash } from './ui/Dash';
 import { DeletePanel } from './ui/Panels';
 import { SiteChrome } from './ui/SiteChrome';
 import { slimDb } from './lib/slim';
@@ -18,7 +18,6 @@ import { anchorContract } from './lib/versions';
 import { AnchorStore } from './anchor';
 // Testing mode: skip sign-in and show only the extraction views. Offered when running locally, or with ?dev in the URL.
 const DEV_OK = import.meta.env.DEV || new URLSearchParams(location.search).has('dev') || localStorage.getItem('cc.dev') === '1';
-import { ArrowLeft } from 'lucide-react';
 
 type Phase = 'boot' | 'unsupported' | 'blocked' | 'welcome' | 'setup' | 'locked' | 'app' | 'deleted' | 'corrupt' | 'signedout';
 const LOCK_MS: Record<string, number> = { '5 minutes': 3e5, '15 minutes': 9e5, '1 hour': 36e5 };
@@ -101,17 +100,13 @@ export function App() {
   if (pub) return phase === 'boot' ? pub : <SiteChrome>{pub}</SiteChrome>;
 
   const has = db.contracts.length > 0, showWs = screen === 'ws' && has;
-  // Signed in: no site nav or footer, just a small way back to the app's home. It stays inside the app
-  // (a full page load would lock the vault), and works as a normal link if opened in a new tab.
-  const goHome = (e: React.MouseEvent) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); if (dbRef.current.contracts.length) openWs(undefined, !focus); else setScreen('drop'); };
   return <>
-    <a className="cc-home" href={import.meta.env.BASE_URL} aria-label="ContraClear home" onClick={goHome}><ArrowLeft size={18} aria-hidden /><span>ContraClear</span></a>
     {removed && <div className="toast" role="status">Removed {removed.c.files[0] || removed.c.name} and everything found in it.<button onClick={undoRemove} style={{ marginLeft: 12, background: 'none', border: 0, color: '#fff', textDecoration: 'underline', cursor: 'pointer', fontWeight: 600, minHeight: 32 }}>Undo</button></div>}
     {screen !== 'run' && jobs.filter(j => j.input.ocr && j.state === 'reading').map(j => <div key={j.id} className="bgjob" role="status"><span className="spin" style={{ width: 16, height: 16 }} aria-hidden />{j.input.name}: {j.progress?.note || 'Reading the scan…'}<button className="lk" onClick={() => setScreen('run')}>Details</button></div>)}
     {focus && <div className="devpill" role="status">Testing mode: sign-in skipped<button className="lk" onClick={exitDev}>Exit</button></div>}
     {count > 0 && <div className="sbar" role="status" style={{ position: 'fixed', zIndex: 96 }}>Locking in <b className="num">0:{String(count).padStart(2, '0')}</b> because you’ve been away.<button className="b" onClick={() => { last.current = Date.now(); setCount(0); }}>Stay unlocked</button></div>}
     {saveErr && <div className="sbar" role="alert" style={{ position: 'fixed', zIndex: 96 }}>This device is out of space for ContraClear. New changes can’t be saved. Export a vault file, then remove old contracts.</div>}
-    {showWs ? <Workspace key={wsKey.n} db={db} setDb={setDb} active={active} setActive={setActive} fileFor={id => files.current.get(id)} onFile={(id, f) => files.current.set(id, f)} onRemove={removeContract} focus={focus} startHome={wsKey.home && !focus} onAdd={() => setScreen('drop')} onLock={lock} onDelete={() => setDel(true)}
+    {showWs ? <Dash key={wsKey.n} db={db} setDb={setDb} active={active} setActive={setActive} fileFor={id => files.current.get(id)} onFile={(id, f) => files.current.set(id, f)} onRemove={removeContract} focus={focus} startHome={wsKey.home && !focus} onAdd={() => setScreen('drop')} onLock={lock} onDelete={() => setDel(true)}
         onSample={() => { const c = sampleContract(); setDb(d => ({ ...d, contracts: [...d.contracts, c] })); setActive(c.id); setWsKey(k => ({ n: k.n + 1, home: false })); }}
         onSignOut={async () => { await lock(); auth.clear(); setPhase('signedout'); }} />
       : screen === 'run' && jobs.length ? <Processing jobs={jobs} paused={paused} onSkip={() => { skip.current = true; }} onCancel={cancel} onPause={() => setPaused(p => !p)} onOpen={id => openWs(id, !id)} onRetry={retry} onChoose={() => { setJobs([]); setScreen('drop'); }} />
