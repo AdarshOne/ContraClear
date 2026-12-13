@@ -31,6 +31,7 @@ async function readPdf(file: File, password?: string, ocr?: (s: string) => void,
     if (!ocr) throw new ReadError('scan', String(doc.numPages));
     if (doc.numPages > OCR_MAX) throw new ReadError('pages', `${doc.numPages} scanned`);
     const { ocrPages } = await import('./ocr');
+    live.onPages?.([], doc.numPages); // an empty copy right away, so the dashboard can open before page 1 is read
     const toRaw = (p: { paras: string[]; quality: number }, n: number): RawPage => { const h = heading(p.paras, n); return { n, file: file.name, h, paras: p.paras.filter(x => x !== h), quality: p.quality }; };
     // Pages finish out of order; hand on the run of pages from page 1 that is complete, so clauses show up while the rest are read.
     const got: (RawPage | undefined)[] = []; let shown = 0;

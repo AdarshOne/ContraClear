@@ -10,6 +10,7 @@ import { sampleContract } from './lib/sample';
 import { iso, today } from './lib/dates';
 import { auth, Locked, Notice, Setup, Welcome } from './ui/Gate';
 import { Drop, Processing, type Job } from './ui/Add';
+import { ScanStatus } from './ui/ScanStatus';
 import { Dash } from './ui/Dash';
 import { DeletePanel } from './ui/Panels';
 import { SiteChrome } from './ui/SiteChrome';
@@ -56,10 +57,12 @@ export function App() {
     if (phase !== 'app' || paused) return;
     for (const lane of [false, true]) { if (jobs.some(j => j.state === 'reading' && !!j.input.ocr === lane)) continue; const j = jobs.find(x => x.state === 'waiting' && !!x.input.ocr === lane); if (j) run(j); }
   }, [jobs, paused, phase]);
+  // Only scans left: open the dashboard as soon as the first one has a (still empty) contract; clauses fill in as pages are read.
+  useEffect(() => { if (screen !== 'run' || !jobs.length || !jobs.every(j => j.input.ocr && j.state !== 'failed' && j.state !== 'cancelled')) return; const id = jobs.find(j => j.contractId)?.contractId; if (id) openWs(id); }, [jobs, screen]);
   const run = (j: Job) => {
     const ac = new AbortController(); (j.input.ocr ? ocrAbort : abort).current = ac; let part = '';
     // A scan's clauses appear page by page: a rules-only copy, read-only until the scan finishes. Never saved.
-    const onPartial = (pc: Contract) => { part = pc.id; if (j.input.file) files.current.set(pc.id, j.input.file); setDb(d => ({ ...d, contracts: d.contracts.some(x => x.id === pc.id) ? d.contracts.map(x => x.id === pc.id ? pc : x) : [...d.contracts, pc] })); };
+    const onPartial = (pc: Contract) => { if (!part) patch(j.id, { contractId: pc.id }); part = pc.id; if (j.input.file) files.current.set(pc.id, j.input.file); setDb(d => ({ ...d, contracts: d.contracts.some(x => x.id === pc.id) ? d.contracts.map(x => x.id === pc.id ? pc : x) : [...d.contracts, pc] })); };
     const drop = () => { if (part) setDb(d => ({ ...d, contracts: d.contracts.filter(x => !(x.id === part && x.scanning)) })); }; patch(j.id, { state: 'reading', progress: { stage: 0 } });
     const many = jobs.length > 1, slow = matchMedia('(prefers-reduced-motion: reduce)').matches ? 150 : 520;
     const pace = () => new Promise<void>(res => { const tick = () => pausedRef.current && !ac.signal.aborted ? setTimeout(tick, 150) : res(); setTimeout(tick, skip.current || many ? 0 : slow); });
@@ -69,7 +72,7 @@ export function App() {
       const c = a.replaces ? { ...a.contract, id: a.replaces.id } : a.contract;
       if (j.input.file) files.current.set(c.id, j.input.file);
       setDb(d => { const l = d.contracts.filter(x => x.id !== c0.id || x.id === c.id); return { ...d, contracts: l.some(x => x.id === c.id) ? l.map(x => x.id === c.id ? c : x) : [...l, c] }; }); if (c.id !== c0.id) setActive(v => v === c0.id ? c.id : v); patch(j.id, { state: 'done', contractId: c.id, items: c.items.length, need: c.items.filter(i => isNeed(c, i.id)).length, ...(a.report ? { update: a.report } : {}) });
-    }, (e: any) => { drop(); if (e?.name === 'AbortError') return patch(j.id, { state: 'cancelled' }); if (e instanceof ReadError) { if (e.raw) raws.current[j.id] = e.raw; return patch(j.id, { state: 'failed', code: e.code, detail: e.detail }); } console.error(e); patch(j.id, { state: 'failed', code: 'other' }); });
+    }, (e: any) => { drop(); if (e?.name === 'AbortError') return patch(j.id, { state: 'cancelled' }); if (e instanceof ReadError) { if (e.code === 'scan' && !j.input.ocr && typeof WebAssembly === 'object') return patch(j.id, { state: 'waiting', code: undefined, input: { ...j.input, ocr: true } }); if (e.raw) raws.current[j.id] = e.raw; return patch(j.id, { state: 'failed', code: e.code, detail: e.detail }); } console.error(e); patch(j.id, { state: 'failed', code: 'other' }); });
   };
   const cancel = () => { abort.current?.abort(); ocrAbort.current?.abort(); setPaused(false); setJobs(js => js.map(j => j.state === 'waiting' || j.state === 'reading' ? { ...j, state: 'cancelled' } : j)); };
   const openWs = (id?: string, home = false) => { const cs = dbRef.current.contracts; if (!cs.length) return setScreen('drop'); setActive(id || active || cs[0].id); setWsKey(k => ({ n: k.n + 1, home })); setScreen('ws'); };
@@ -102,7 +105,7 @@ export function App() {
   const has = db.contracts.length > 0, showWs = screen === 'ws' && has;
   return <>
     {removed && <div className="toast" role="status">Removed {removed.c.files[0] || removed.c.name} and everything found in it.<button onClick={undoRemove} style={{ marginLeft: 12, background: 'none', border: 0, color: '#fff', textDecoration: 'underline', cursor: 'pointer', fontWeight: 600, minHeight: 32 }}>Undo</button></div>}
-    {screen !== 'run' && jobs.filter(j => j.input.ocr && j.state === 'reading').map(j => <div key={j.id} className="bgjob" role="status"><span className="spin" style={{ width: 16, height: 16 }} aria-hidden />{j.input.name}: {j.progress?.note || 'Reading the scan…'}<button className="lk" onClick={() => setScreen('run')}>Details</button></div>)}
+    {screen !== 'run' && <ScanStatus jobs={jobs.filter(j => j.input.ocr && (j.state === 'reading' || j.state === 'waiting' || j.state === 'failed'))} contracts={db.contracts} onStop={j => j.state === 'reading' ? ocrAbort.current?.abort() : patch(j.id, { state: 'cancelled' })} onDismiss={j => patch(j.id, { state: 'cancelled' })} onOpen={id => { setActive(id); }} />}
     {focus && <div className="devpill" role="status">Testing mode: sign-in skipped<button className="lk" onClick={exitDev}>Exit</button></div>}
     {count > 0 && <div className="sbar" role="status" style={{ position: 'fixed', zIndex: 96 }}>Locking in <b className="num">0:{String(count).padStart(2, '0')}</b> because you’ve been away.<button className="b" onClick={() => { last.current = Date.now(); setCount(0); }}>Stay unlocked</button></div>}
     {saveErr && <div className="sbar" role="alert" style={{ position: 'fixed', zIndex: 96 }}>This device is out of space for ContraClear. New changes can’t be saved. Export a vault file, then remove old contracts.</div>}

@@ -180,3 +180,17 @@
   .d-head h1{display:none}
 }
 @media (max-width:900px){.d-head .d-rel{margin-left:auto}}
+/* Scans being read in the background */
+.scanpop{position:fixed;right:16px;bottom:16px;z-index:95;width:min(340px,calc(100vw - 32px));background:#fff;border:1px solid var(--hair);border-radius:12px;box-shadow:0 4px 18px rgba(0,0,0,.10);font-size:13px;color:var(--ink)}
+.scanpop-h{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0 14px;background:none;border:0;font:inherit;font-weight:600;cursor:pointer;text-align:left}
+.scanpop-h span[role=status]{flex:1}
+.scanpop-h:focus-visible,.scanpop-x:focus-visible,.scanpop-n:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.scanpop ul{list-style:none;margin:0;padding:0 14px 12px;display:grid;gap:12px;max-height:40vh;overflow:auto}
+.scanpop-r{display:flex;align-items:center;gap:6px}
+.scanpop-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;font-weight:500;padding:0}
+.scanpop-x{display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:8px;background:none;color:var(--muted);cursor:pointer}
+.scanpop-x:hover{background:var(--hover);color:var(--ink)}
+.scanpop-s{color:var(--muted);margin-top:2px}
+.scanpop-bar{height:4px;border-radius:2px;background:var(--hover);margin-top:6px;overflow:hidden}
+.scanpop-bar i{display:block;height:100%;background:var(--ink);transition:width .3s}
+@media (prefers-reduced-motion:reduce){.scanpop-bar i{transition:none}}
