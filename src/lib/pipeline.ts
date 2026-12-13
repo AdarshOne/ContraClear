@@ -24,7 +24,7 @@ export async function processInput(inp: Input, s: Settings, on: (p: Progress) =>
   const count = { money: r.items.filter(i => i.kind === 'money').length, dates: r.items.filter(i => i.kind === 'date').length, duties: r.items.filter(i => i.kind === 'duty').length };
   await step({ stage: 2, pages: raw.length, ...count });
   // The AI check runs only with the on-device engine. In Rules only these two stages report themselves as off.
-  const aiOff = s.eng !== 'device' && s.eng !== 'llm';
+  const aiOff = s.eng !== 'device' && s.eng !== 'llm' && s.eng !== 'gliner';
   let c: Contract = { id, name: '', cp: r.cp, type: r.type, year: r.year, src: inp.src, files: [inp.name], pages: r.pages, items: r.items, nf: r.nf, added: iso(today()), lines, ocr: inp.ocr || undefined, ocrQuality: inp.ocr ? raw.map(p => p.quality ?? 0) : undefined, ...blankState() };
   await step({ stage: 3, pages: raw.length, ...count, aiOff });
   let agreed: number | undefined;
@@ -33,6 +33,10 @@ export async function processInput(inp: Input, s: Settings, on: (p: Progress) =>
     try { const { loadLlm, llmCheck } = await import('./llm'); await loadLlm((f, t) => on({ stage: 3, pages: raw.length, ...count, note: `Getting the AI ready: ${Math.round(f * 100)}%${t ? ' · ' + t.slice(0, 60) : ''}` }));
       const out = await llmCheck(c, s.prov, note => on({ stage: 3, pages: raw.length, ...count, note })); c = out.contract; agreed = out.agreed; }
     catch { const out = secondCheck(c); c = out.contract; agreed = out.agreed; }
+  } else if (s.eng === 'gliner') {
+    try { const g = await import('./glinerRun'); await g.loadGliner((mb, of) => on({ stage: 3, pages: raw.length, ...count, note: `Getting the reader ready: ${Math.round(mb)} of ${Math.round(of)} MB` }));
+      const spans = await g.glinerSpans(c), out = secondCheck(c, it => g.confirms(it, spans.get(it.id))); c = out.contract; agreed = out.agreed; }
+    catch (e) { console.error(e); const out = secondCheck(c); c = out.contract; agreed = out.agreed; }
   } else if (!aiOff) { const out = secondCheck(c); c = out.contract; agreed = out.agreed; }
   await step({ stage: 4, pages: raw.length, ...count, aiOff, agreed });
   const f = r.items.find(i => i.formula && i.kind === 'date');

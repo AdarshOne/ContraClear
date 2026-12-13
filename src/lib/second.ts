@@ -96,12 +96,13 @@ const AMEND = /\b(?:Section|Clause|Article)\s+(\d+(?:\.\d+)*)\b[^.]{0,80}?\b(?:i
 const secOf = (it: Item) => (it.ref.match(/§(\d+(?:\.\d+)*)/) || [])[1];
 
 /** Run the on-device check over every unchecked item. Pure and instant. */
-export function secondCheck(c: Contract): { contract: Contract; agreed: number; differ: number } {
+/** `found(it)`: a model reader (GLiNER) independently found the same value, which counts as separate evidence. */
+export function secondCheck(c: Contract, found?: (it: Item) => boolean): { contract: Contract; agreed: number; differ: number } {
   let agreed = 0, differ = 0;
   const todo = (it: Item) => it.ai === undefined && it.fact && c.conf[it.id] === undefined && !c.dis[it.id];
   const amends = c.items.map(it => ({ it, m: it.quote.match(AMEND) })).filter(x => x.m && x.it.fact?.amt !== undefined);
   const items = c.items.map(it => {
-    if (!todo(it)) return it; const f = it.fact!, r = reread(f, it.quote), kinds = classify(it.quote), top = kinds[0];
+    if (!todo(it)) return it; const f = it.fact!, r0 = reread(f, it.quote), r = r0.agree && !r0.strong && found?.(it) ? { ...r0, strong: true } : r0, kinds = classify(it.quote), top = kinds[0];
     // An amendment naming this item's section overrides it: show both, newest marked.
     const am = amends.find(a => a.m![1] === secOf(it) && a.it.id !== it.id && a.it.page > it.page);
     if (am && f.amt !== undefined && am.it.fact!.amt !== f.amt) { differ++; const v = money(am.it.fact!.amt!); return { ...it, k: 'y' as const, ai: `${v} (${am.it.ref})`, value: `${it.value} or ${v}`, conf: [{ by: 'Rules check', v: it.value, quote: it.quote, ref: it.ref, qid: it.qid, note: 'Original wording' }, { by: 'On-device AI', v, quote: am.it.quote, ref: am.it.ref, qid: am.it.qid, note: `From ${c.pages.find(p => p.n === am.it.page)?.file || 'a later page'}, which changes §${secOf(it)}` }] }; }

@@ -10,6 +10,7 @@ import { iso as isoOf, today as todayD } from '../lib/dates';
 import { download, toCsv, calEvents } from '../lib/exporters';
 import { clearSecond, secondCheck } from '../lib/second';
 import { DocViewer } from './DocViewer';
+import { GlinerPanel } from './GlinerPanel';
 import { LlmPanel } from './LlmPanel';
 import { Modal } from './kit';
 import { CalendarPanel, EnginePanel, FilesPanel, SharePanel } from './Panels';
@@ -96,8 +97,8 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
   const viewAll = (c?: Clause) => { const x = c ? CT(c.cid) : px; if (x) setPv({ cid: x.id, page: c?.page ?? 1, quote: '', all: true }); };
   const openCal = () => { setExp(false); if (focus) return say('Calendar is hidden in testing mode.'); const left = cs.reduce((k, x) => k + x.items.filter(i => isNeed(x, i.id)).length, 0); if (left) return say(`Review ${left} more first. Dates go to a calendar only after review.`); if (!calEvents(cs).length) return say('No confirmed dates to add yet.'); setPanel('cal'); };
   const exportCsv = () => { setExp(false); download('ContraClear.csv', toCsv(cs), 'text/csv'); say(`CSV saved: ${all.filter(c => !c.dismissed).length} clauses with their quotes and pages.`); };
-  const pickEngine = (e: 'rules' | 'device' | 'llm') => {
-    if (e === 'llm') return setPanel('llm'); if (e === db.settings.eng) return;
+  const pickEngine = (e: 'rules' | 'device' | 'gliner' | 'llm') => {
+    if (e === 'llm' || e === 'gliner') return setPanel(e); if (e === db.settings.eng) return;
     const next = cs.map(x0 => { const x = clearSecond(x0); return e === 'rules' ? x : secondCheck(x).contract; });
     setDb(d => ({ ...d, contracts: next, settings: { ...d.settings, eng: e } })); say(e === 'rules' ? 'Reading with the rules only.' : 'Reading with the quick on-device model. Nothing leaves this device.');
   };
@@ -120,7 +121,7 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
 
   // ---- ⌘K: search clauses and run commands ----
   const cmds: [string, () => void][] = [['Add files', onAdd], ['Export: CSV', exportCsv], ['Export: calendar file (.ics)', openCal], ['Export: encrypted vault file, or import one', () => setPanel('share')],
-    ['Read with: rules only', () => pickEngine('rules')], ['Read with: quick on-device model (no download)', () => pickEngine('device')], ['Read with: on-device AI model, Qwen3.5 4B (2.4 GB once)', () => pickEngine('llm')],
+    ['Read with: rules only', () => pickEngine('rules')], ['Read with: quick on-device model (no download)', () => pickEngine('device')], ['Read with: GLiNER on-device reader (192 MB once, fast)', () => pickEngine('gliner')], ['Read with: on-device AI model, Qwen3.5 4B (2.4 GB once)', () => pickEngine('llm')],
     ['What happens to my files?', () => setPanel('files')], ...(binN ? [['Open the recycle bin', () => set({ bin: true, file: 'all', view: 'list' })] as [string, () => void]] : []),
     ...(cs.some(x => x.sample) ? [] : [['Open the sample contract', onSample] as [string, () => void]]), ...(focus ? [] : [['Lock vault', onLock], ['Sign out', onSignOut], ['Delete everything on this device', onDelete]] as [string, () => void][])];
   const cq = cmd?.q.trim().toLowerCase() || '';
@@ -276,6 +277,7 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
     {panel === 'cal' && <CalendarPanel cs={cs} rem={db.settings.rem} onClose={() => setPanel('')} say={say} />}
     {panel === 'files' && <FilesPanel onClose={() => setPanel('')} />}
     {panel === 'cloud' && <EnginePanel onClose={() => setPanel('')} />}
+    {panel === 'gliner' && <GlinerPanel cs={cs} onClose={() => setPanel('')} onDone={(next, msg) => { setDb(d => ({ ...d, contracts: d.contracts.map(x => next.find(y => y.id === x.id) || x), settings: { ...d.settings, eng: 'gliner' } })); setPanel(''); say(msg); }} />}
     {panel === 'llm' && <LlmPanel cs={cs} prov={db.settings.prov} onClose={() => setPanel('')} onDone={(next, msg) => { setDb(d => ({ ...d, contracts: d.contracts.map(x => next.find(y => y.id === x.id) || x), settings: { ...d.settings, eng: 'llm' } })); setPanel(''); say(msg); }} />}
     {panel === 'share' && <SharePanel onClose={() => setPanel('')} say={say} onImport={(d, mode) => { setDb(o => mode === 'replace' ? d : { ...o, contracts: [...o.contracts, ...d.contracts.filter(x => !o.contracts.some(y => y.id === x.id))] }); say(mode === 'replace' ? 'Vault replaced with the file.' : 'Merged. Contracts already here were kept as they are.'); }} />}
     {pv && pvc && <DocViewer key={pvc.id + ':' + (fileFor(pvc.id)?.name ?? '')} c={pvc} file={fileFor(pvc.id)} page={pv.page} quote={pv.quote}

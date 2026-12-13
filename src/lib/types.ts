@@ -43,7 +43,7 @@ export interface Contract {
   conf: Record<number, { v: string; how: 'confirmed' | 'edited' }>; dis: Record<number, boolean>;
   hist: Record<number, string[]>; pick: Record<number, number>; accepted: boolean; tracked: Tracked[];
 }
-export interface Settings { prov: string; rem: string; lock: string; copies: boolean; eng: 'rules' | 'device' | 'llm' | 'cloud' }
+export interface Settings { prov: string; rem: string; lock: string; copies: boolean; eng: 'rules' | 'device' | 'gliner' | 'llm' | 'cloud' }
 export interface Db { contracts: Contract[]; settings: Settings; cpo: Record<string, string>; calPrompt: boolean; recent: string[] }
 export const emptyDb = (): Db => ({ contracts: [], settings: { prov: 'Ontario', rem: '2 weeks and 2 days before', lock: '15 minutes', copies: false, eng: 'device' }, cpo: {}, calPrompt: true, recent: [] });
 export const COL: Record<K, [string, string, string]> = {
