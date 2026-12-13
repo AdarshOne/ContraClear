@@ -179,11 +179,11 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
       <nav className="d-side" aria-label="Files">
         <div role="group" aria-label="View" className="d-tabs">{(['list', 'timeline', 'triggers'] as const).map(w => <button key={w} className={'d-seg' + (v.view === w && !v.bin ? ' on' : '')} aria-pressed={v.view === w && !v.bin} onClick={() => set({ view: w, bin: false, status: v.status === 'renew' && w !== 'timeline' ? 'all' : v.status })}>{w[0].toUpperCase() + w.slice(1)}</button>)}</div>
         <div className="d-lab">Files</div>
+        {v.file !== 'all' && !v.bin && <button className="d-showall" onClick={() => set({ file: 'all' })}>Show all files</button>}
         {cs.map(x => { const own = all.filter(c => c.cid === x.id && !c.dismissed), r = own.filter(c => c.review).length, ext = own[0]?.ext ?? (x.files[0] || '').split('.').pop()!.toLowerCase() as Clause['ext'];
           return <div key={x.id} className={'d-frow' + (v.file === x.id && !v.bin ? ' on' : '')}><button className="d-nav" aria-pressed={v.file === x.id && !v.bin} onClick={() => pickFile(x.id)}><FileGlyph ext={ext === 'pdf' || ext === 'docx' ? ext : 'txt'} /><span className="d-fn"><span title={x.files[0] || x.name}>{x.files[0] || x.name}</span>
             {x.scanning ? <small className="d-amber"><i />Reading scan: page {x.scanning.done} of {x.scanning.of}</small> : r > 0 && <small className="d-amber"><i />{r} need review</small>}</span></button>
             <button className="d-del" aria-label={`Remove ${x.files[0] || x.name}`} title="Remove" onClick={() => setAskDel(x.id)}><Trash2 size={16} aria-hidden /></button></div>; })}
-        {v.file !== 'all' && !v.bin && <button className="d-showall" onClick={() => set({ file: 'all' })}>Show all files</button>}
         <button className="d-nav d-add" onClick={onAdd}><Plus size={18} aria-hidden />Add files</button>
         {binN > 0 && <button className={'d-nav d-add' + (v.bin ? ' on' : '')} aria-pressed={v.bin} onClick={() => set({ bin: !v.bin, file: 'all', view: 'list', status: 'all' })}><Trash2 size={18} aria-hidden />Recycle bin<span className="d-mute" style={{ marginLeft: 'auto' }}>{binN}</span></button>}
         <div className="d-priv">Files stay on this device. <button onClick={() => setPanel('files')}>How it works</button></div>

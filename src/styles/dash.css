@@ -48,7 +48,7 @@
 .d-del{position:absolute;right:6px;width:28px;height:28px;display:flex!important;align-items:center;justify-content:center;border-radius:50%;color:var(--muted);opacity:0;background:var(--sidebar)!important}
 .d-frow:hover .d-del,.d-del:focus-visible{opacity:1}
 .d-del:hover{color:var(--ink);background:#e0e0da!important}
-.d-showall{margin:2px 12px 8px;font-size:13px;font-weight:500;text-decoration:underline}
+.d-showall{margin:0 12px 6px;text-align:left;font-size:13px;font-weight:500;text-decoration:underline}
 .d-add{height:40px;padding:0 12px!important;margin-top:6px;font-size:14px;font-weight:500;flex:none}
 .d-priv{margin-top:auto;padding:16px 12px 0;font-size:12px;line-height:1.5;color:var(--muted)}
 .d-priv button{text-decoration:underline;font-size:12px;color:var(--ink)}
