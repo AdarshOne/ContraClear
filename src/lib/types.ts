@@ -9,6 +9,8 @@ export interface Item {
   rules: string; ai?: string; quote: string; ref: string; qid: string; page: number; cal: 0 | 1;
   formula?: string[]; conf?: Side[];
   iso?: string; recur?: 'monthly' | 'yearly'; amt?: number;
+  /** How often it repeats, in words ("Every quarter"), when the clause says so. */
+  every?: string;
   /** What the rules check read, in a form the AI check can be compared against. */
   fact?: Fact;
   /** Why the on-device check could not vouch for this item, when it couldn't. */
@@ -16,8 +18,8 @@ export interface Item {
   /** The clause this item came from (`clauseId#occurrence`, see src/anchor). */
   anchor?: string;
 }
-export type Cls = 'payment' | 'late' | 'tax' | 'term' | 'renewal' | 'cancel' | 'deadline' | 'notice' | 'insurance' | 'other';
-export interface Fact { cls: Cls; amt?: number; freq?: 'monthly' | 'yearly' | 'once'; iso?: string; days?: number; biz?: boolean; pct?: number; tax?: boolean; methods?: string[] }
+export type Cls = 'payment' | 'late' | 'tax' | 'term' | 'renewal' | 'cancel' | 'deadline' | 'notice' | 'insurance' | 'duty' | 'other';
+export interface Fact { cls: Cls; amt?: number; freq?: 'monthly' | 'yearly' | 'once'; iso?: string; days?: number; biz?: boolean; pct?: number; tax?: boolean; methods?: string[]; /** How often a duty repeats, and whether a date came with it. */ every?: string; dated?: boolean }
 export type DateKind = 'Due' | 'Renewal' | 'Conditional';
 /** Review-panel fields. trigger/condition/action are always exact text from the clause, or empty. */
 export interface Edits { type?: string; dateKind?: DateKind; date?: string; value?: string; who?: string; trigger?: string; condition?: string; action?: string; /** The quote, when the user moved its ends. */ quote?: string; /** Plain-language line and fixed date (ISO), as the user set them. */ title?: string; iso?: string }

@@ -101,6 +101,11 @@ export function triggersOf(it: Item, clause: string, type: CType, who: string): 
     out.push({ kind: 'before', if: renew ? `It renews ${it.formula![0].split(/renews\s+/)[1]}` : 'It renews', then: 'Send notice not to renew', who, days: it.fact.days, win: `${it.fact.days} days before`, phrase: `${it.fact.days} days before`, anchor: renew ? isoOf(renew) : it.iso, next: it.iso, miss: 'It renews for another term' });
     return out;
   }
+  // A repeating duty the reader already worked out.
+  if (it.fact?.every) {
+    const then = it.sentence.replace(/^.*?\b(?:must|will|is responsible for)\s+/, '').replace(/[.…]$/, '');
+    out.push({ kind: 'repeats', if: it.fact.every, then: cap(then), who, win: it.fact.every, phrase: '', next: it.iso && it.recur ? isoOf(nextOccurrence(it.iso, it.recur, today())) : undefined }); return out;
+  }
   const w = windowIn(q) || windowIn(s);
   // On a schedule: recurring payments or duties with no clock of their own.
   if (!w) {
@@ -145,6 +150,7 @@ export function typeFor(it: Item, clause: string, edited?: string): CType {
   if (cls === 'renewal' || /\bstop it renewing|\bnon-renewal|\bauto(?:matically)?[- ]renew|\brenews?\b.*\bunless\b/i.test(s)) return 'Renewal';
   if (cls === 'payment' || cls === 'late' || cls === 'tax' || it.kind === 'money') return 'Payment';
   if (cls === 'term' || /\b(?:runs|continues) until\b|\b(?:ends|expires|terminates) on\b|\binitial term\b/i.test(it.sentence + ' ' + it.quote)) return 'End date';
+  if (cls === 'duty') return 'Ongoing duty';
   if (cls === 'cancel') return 'Cancellation';
   if (cls === 'notice' || /\bnotices?\b[^.]{0,60}\b(?:by|via) (?:e-?mail|courier|registered mail|mail|hand)\b|\bnotice must go\b/i.test(s)) return 'Notice';
   if (/\b(?:limitation of|aggregate|total|maximum) liabilit|\bliabilit\w* (?:shall|will|is) (?:not exceed|limited|capped)|\bnot (?:be )?liable\b|\bindemnif|\bloss or damage\b/i.test(s) && !/\binsurance\b/i.test(s)) return 'Liability';
@@ -177,7 +183,7 @@ function contractClauses(c: Contract): Clause[] {
       title: e.title || it.sentence || quote.slice(0, 90), type, term: term || '', who, art: articleOf(c, sec), sec: sec ? '§' + sec : '', page: it.page, lines: c.lines,
       pre: at >= 0 ? text.slice(0, at) : '', hl: at >= 0 ? quote : quote, post: at >= 0 ? text.slice(at + quote.length) : '',
       date: e.iso || (it.iso && it.recur ? isoOf(nextOccurrence(it.iso, it.recur, today())) : it.iso), review: c.conf[it.id] === undefined && !c.dis[it.id] && (!agreed(it) || !!sides || trigs.some(t => !t.if || !t.then || !t.win)), bulk: !!it.aiNote && !sides, dismissed: !!c.dis[it.id],
-      every: it.recur === 'monthly' ? 'Every month' : it.recur === 'yearly' ? 'Every year' : undefined, trigs, happened: fired, sides, order,
+      every: it.every ?? (it.recur === 'monthly' ? 'Every month' : it.recur === 'yearly' ? 'Every year' : undefined), trigs, happened: fired, sides, order,
     });
   }
   return out;

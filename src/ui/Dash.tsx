@@ -152,7 +152,7 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
     const fields: [string, React.ReactNode, boolean?][] = [['Type', c.type, true]];
     if (d) fields.push(['Date', full(d)]);
     fields.push(['Key term', c.term || <span className="d-mute">Not set</span>]);
-    c.trigs.forEach((t, i) => { fields.push(['If', t.if], ['Then', t.then], ['Within', t.win]); if (t.miss) fields.push(['If missed', t.miss]); if (c.happened[i]) fields.push(['Happened', full(c.happened[i])]); });
+    c.trigs.forEach((t, i) => { if (t.kind === 'repeats') { if (c.term !== t.win) fields.push(['Repeats', t.win]); return; } fields.push(['If', t.if], ['Then', t.then], ['Within', t.win]); if (t.miss) fields.push(['If missed', t.miss]); if (c.happened[i]) fields.push(['Happened', full(c.happened[i])]); });
     if (c.who) fields.push(['Who', c.who]);
     const manual = c.trigs.map((t, i) => ({ t, i })).filter(({ t }) => !KIND[t.kind].auto);
     return <><div className="d-isc" key={c.key}>

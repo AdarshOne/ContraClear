@@ -108,10 +108,10 @@
 .d-tlw .d-tl{display:flex;align-items:center;min-height:60px;padding:0 24px;border-bottom:1px solid #ecece8}
 .d-tl:hover{background:var(--hover)}
 .d-tl.sel{background:var(--selected)}
-.d-day{width:84px;flex:none;display:flex;flex-direction:column;gap:1px}
+.d-day{width:100px;white-space:nowrap;flex:none;display:flex;flex-direction:column;gap:1px}
 .d-day b{font-size:14px;font-weight:600}
 .d-day span{font-size:12px;color:var(--muted)}
-.d-spine{position:absolute;left:112px;top:0;bottom:0;width:1px;background:#d6d6d0}
+.d-spine{position:absolute;left:128px;top:0;bottom:0;width:1px;background:#d6d6d0}
 .d-dot{position:relative;flex:none;width:9px;height:9px;border-radius:50%;background:var(--ink);margin-right:20px}
 .d-tlt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .d-tlt svg{vertical-align:-1px}

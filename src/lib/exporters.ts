@@ -13,7 +13,7 @@ export function calEvents(cs: Contract[]): CalEvent[] {
     const on = c.edits?.[it.id]?.iso || it.iso; // a date the user corrected wins
     if (!it.cal || !on || c.dis[it.id] || isNeed(c, it.id)) continue;
     const d = nextOccurrence(on, it.recur, now), v = valueOf(c, it);
-    const title = it.kind === 'money' ? `Pay: ${c.cp}, ${v}` : /renew|notice/i.test(it.sentence) ? `Cancel by: ${c.cp}, ${c.name}` : `${/runs until|ends/i.test(it.sentence) ? 'Ends' : 'Due'}: ${c.cp}, ${c.name}`;
+    const title = it.fact?.every ? it.sentence.replace(/\.$/, '') : it.kind === 'money' ? `Pay: ${c.cp}, ${v}` : /renew|notice/i.test(it.sentence) ? `Cancel by: ${c.cp}, ${c.name}` : `${/runs until|ends/i.test(it.sentence) ? 'Ends' : 'Due'}: ${c.cp}, ${c.name}`;
     out.push({ uid: `${c.id}-${it.id}@contraclear`, title, date: iso(d), recur: it.recur, line: it.sentence,
       desc: [it.sentence, `“${it.quote}” ${it.ref}`, it.formula ? 'How: ' + it.formula.join('; ') : '', `Contract: ${c.name}`, 'Not legal advice. Check the clause before you act.'].filter(Boolean).join('\n') });
   }

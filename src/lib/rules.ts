@@ -2,6 +2,7 @@
 // It never guesses. If it can't work something out, the item is "Couldn't verify".
 import type { Item, NotFound, Page } from './types';
 import { DATE_RE, MD_RE, D, addDays, businessOnOrBefore, dow, fmt, iso, monthIndex, nextOccurrence, parseDate, today } from './dates';
+import { dutyDate, dutyIn, everyIn } from './recur';
 
 export interface RawPage { n: number; file: string; h: string; paras: string[]; /** OCR confidence 0–1, scanned pages only */ quality?: number }
 export interface RulesResult { pages: Page[]; items: Item[]; nf: NotFound[]; cp: string; type: string; year: string }
@@ -21,19 +22,26 @@ export function runRules(raw: RawPage[], prov: string, lines = false): RulesResu
   const all = raw.map(p => p.paras.join('\n')).join('\n');
   const loc = (n: number, sec: string) => (lines ? `line ${n}` : `p. ${n}`) + (sec ? ` · §${sec}` : '');
   // Pass 1: the term, which the renewal maths depends on.
-  let termEnd: Date | null = null, termRef = '';
+  let termEnd: Date | null = null, termStart: Date | null = null, termRef = '', list = '';
   const add = (p: RawPage, sec: string, quote: string, f: Partial<Item> & Pick<Item, 'kind' | 'sentence' | 'value' | 'who' | 'due' | 'rules'>) => {
     id++; items.push({ id, k: 'o', cal: 0, quote, ref: loc(p.n, sec), qid: 'q' + id, page: p.n, ...f });
   };
+  const repeat = (p: RawPage, sec: string, s: string, d: NonNullable<ReturnType<typeof dutyIn>>) => {
+    const on = dutyDate(s, d.label, now, termStart), next = on ? fmt(new Date(on.iso + 'T12:00')) : '';
+    add(p, sec, s.replace(/[.;]\s*(?:and|or)?$/, ''), { kind: 'duty', sentence: d.title, value: d.label, who: d.stated ? d.who : 'Not stated in this clause', every: d.label, recur: on?.recur, iso: on?.iso, cal: on ? 1 : 0,
+      due: on ? `${next}, then ${d.label.toLowerCase()}` : `${d.label}, start date not stated`, rules: d.label, formula: on ? [`${on.how} (${loc(p.n, sec)})`, `Today is ${fmt(now)}`, `Next one = ${next}`] : undefined, fact: { cls: d.pay ? 'payment' : 'duty', every: d.label, dated: !!on } });
+  };
   for (const p of raw) for (const para of p.paras) {
     const [lead, body] = splitLead(para); const sec = (lead.match(/\d+(?:\.\d+)*/) || [''])[0];
-    for (const s of sentences(body)) {
+    if (!/^\s*\(?(?:[a-z]{1,3}|\d{1,2})\)\s/i.test(para)) list = ''; // a list belongs to the line that opened it
+    for (const s0 of sentences(body)) { let s = s0;
+      const opens = s.match(/\b((?:The\s+)?[A-Z]\w+(?:\s[A-Z]\w+)?|[Ee]ach party)\s+(?:shall|must|will|agrees\s+to)\s*:/); if (opens) list = opens[1];
       const who = subject(s);
       // Term: "begins on X and ends on Y"
       const tm = s.match(/(?:begins?|commences?|starts?|effective)\b[^.]{0,60}?\b(?:ends?|expires?|until|through|terminates?)\s+(?:on\s+)?/i);
       const dates = [...s.matchAll(DATE_RE)];
       if (tm && dates.length >= 2 && !termEnd) {
-        const end = D(+dates[1][3], monthIndex(dates[1][1]), +dates[1][2]); termEnd = end; termRef = loc(p.n, sec);
+        const end = D(+dates[1][3], monthIndex(dates[1][1]), +dates[1][2]); termEnd = end; termStart = D(+dates[0][3], monthIndex(dates[0][1]), +dates[0][2]); termRef = loc(p.n, sec);
         add(p, sec, s.replace(/,?\s*unless.*$/i, '').replace(/[.;]$/, ''), { kind: 'date', sentence: `The contract runs until ${fmt(end)}.`, value: fmt(end), who: 'Both parties', due: fmt(end), rules: fmt(end), iso: iso(end), cal: 1, fact: { cls: 'term', iso: iso(end) } });
         continue;
       }
@@ -50,7 +58,10 @@ export function runRules(raw: RawPage[], prov: string, lines = false): RulesResu
         add(p, sec, s, { kind: 'money', sentence: `Pay late and you owe ${pct[1]}% more each ${per}.`, value: `${pct[1]}% a ${per}`, who: 'Whoever pays late', due: 'When a payment is late', rules: `${pct[1]}%`, fact: { cls: 'late', pct: +pct[1] } }); continue;
       }
       // Amounts
-      const am = s.match(/\$\s?(\d[\d,]*(?:\.\d{2})?)/);
+      let am = s.match(/\$\s?(\d[\d,]*(?:\.\d{2})?)/);
+      // "maintain insurance of $2,000,000 and provide proof every year": the amount and the repeating duty are two things.
+      const ev = am && /insurance/i.test(s) ? everyIn(s) : null, cut = ev ? s.lastIndexOf(' and ', ev.at) : -1;
+      if (am && ev && cut > am.index!) { const tail = s.slice(cut + 5), d = dutyIn(`(a) ${tail}`, who || 'A party'); if (d) { repeat(p, sec, tail, d); s = s.slice(0, cut); am = s.match(/\$\s?(\d[\d,]*(?:\.\d{2})?)/); } }
       if (am) {
         const amt = +am[1].replace(/,/g, ''); const monthly = /per month|monthly|each (?:calendar )?month|a month/i.test(s), yearly = !monthly && /annual|per year|each year|yearly|per annum/i.test(s);
         const pm = s.match(/\b((?:The\s+)?[A-Z][A-Za-z]+)\s+(?:shall|must|will|agrees?\s+to)\s+pay\s+(?:to\s+)?((?:the\s+)?[A-Z][A-Za-z]+)?/);
@@ -77,7 +88,9 @@ export function runRules(raw: RawPage[], prov: string, lines = false): RulesResu
       // Cancel with notice
       if (dn && /\b(?:cancel|terminat)/i.test(s) && /notice/i.test(s)) { add(p, sec, s, { kind: 'duty', sentence: `${who || 'A party'} can cancel with ${dn.n} ${dn.biz ? 'business ' : ''}days’ notice.`, value: `${dn.n} days’ notice`, who: `${who || 'A party'} gives notice`, due: `Any time, ${dn.n} days ahead`, rules: `${dn.n} days`, fact: { cls: 'cancel', days: dn.n, biz: dn.biz } }); continue; }
       // A duty with a clock on it
-      if (dn && /\bwithin\b/i.test(s)) { add(p, sec, s, { kind: 'duty', sentence: `${who || 'A party'} must act within ${dn.n} ${dn.biz ? 'business ' : ''}days here.`, value: `${dn.n} ${dn.biz ? 'business ' : ''}days`, who: who || 'A party', due: `${dn.n} ${dn.biz ? 'business ' : ''}days after the trigger`, rules: `${dn.n} ${dn.biz ? 'business ' : ''}days`, fact: { cls: 'deadline', days: dn.n, biz: dn.biz } }); continue; }
+      if (dn && /\bwithin\b/i.test(s)) { add(p, sec, s, { kind: 'duty', sentence: `${who || 'A party'} must act within ${dn.n} ${dn.biz ? 'business ' : ''}days here.`, value: `${dn.n} ${dn.biz ? 'business ' : ''}days`, who: who || 'A party', every: everyIn(s, false)?.label, due: `${dn.n} ${dn.biz ? 'business ' : ''}days after the trigger`, rules: `${dn.n} ${dn.biz ? 'business ' : ''}days`, fact: { cls: 'deadline', days: dn.n, biz: dn.biz } }); continue; }
+      // Something to do again and again, with no amount on it
+      const rd = dutyIn(s, list); if (rd) { repeat(p, sec, s, rd); continue; }
       // How notices must be sent
       if (/\bnotices?\b/i.test(s) && /\b(?:must|shall)\b/i.test(s) && /email|courier|registered mail|in writing|mail\b/i.test(s)) {
         const how = ['email', 'courier', 'registered mail'].filter(w => new RegExp(w, 'i').test(s)).join(' and ') || 'in writing';

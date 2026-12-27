@@ -95,7 +95,7 @@ export async function askClause(cl: Clause): Promise<LlmItem[]> {
 const norm = (s: string) => s.replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
 /** Where the model's quote sits in the clause, or -1 if it isn't really there (then the answer is dropped). */
 export function locate(quote: string, text: string): number { const q = norm(quote).replace(/[.;,]$/, ''); return q.length < 8 ? -1 : norm(text).indexOf(q); }
-const RULE_KIND: Record<string, Kind[]> = { payment: ['payment'], late: ['late_fee'], tax: ['tax'], term: ['term'], renewal: ['renewal'], cancel: ['termination'], deadline: ['deadline', 'condition'], notice: ['notice'], insurance: ['insurance'] };
+const RULE_KIND: Record<string, Kind[]> = { payment: ['payment'], late: ['late_fee'], tax: ['tax'], term: ['term'], renewal: ['renewal'], cancel: ['termination'], deadline: ['deadline', 'condition'], notice: ['notice'], insurance: ['insurance'], duty: ['deadline', 'condition', 'notice', 'insurance'] };
 const money = (n: number) => '$' + n.toLocaleString('en-CA', { maximumFractionDigits: 2 });
 const unitWord = (u: string, n: number) => `${n} ${u === 'business_days' ? 'business day' : u.replace(/s$/, '')}${n === 1 ? '' : 's'}`;
 function describe(x: LlmItem): string {
@@ -111,6 +111,7 @@ function describe(x: LlmItem): string {
 export function agrees(it: Item, x: LlmItem): boolean {
   const f = it.fact; if (!f || !RULE_KIND[f.cls]?.includes(x.kind)) return false;
   if (f.amt !== undefined) return x.amount === f.amt && (f.freq === 'once' ? !['monthly', 'yearly', 'quarterly'].includes(x.frequency) : x.frequency === f.freq);
+  if (f.every) { const w = ({ 'Every month': 'monthly', 'Every quarter': 'quarterly', 'Every year': 'yearly' } as Record<string, string>)[f.every]; return w ? x.frequency === w : x.frequency === 'none'; }
   if (f.pct !== undefined) return x.percent === f.pct;
   if (f.cls === 'term') return x.date.fixed === f.iso;
   if (f.cls === 'renewal') return (x.renewal?.notice_days ?? x.date.offset) === f.days;

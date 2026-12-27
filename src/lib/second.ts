@@ -8,6 +8,7 @@
 // for that value (the written-out words). Anything else waits for the user.
 import type { Cls, Contract, Fact, Item } from './types';
 import { corpus } from './corpus';
+import { everyByWords } from './recur';
 import { D, fmt, fromIso, iso, monthIndex } from './dates';
 
 // ---------- 1. Clause classifier (multinomial Naive Bayes over word unigrams and bigrams) ----------
@@ -34,7 +35,7 @@ export function classify(text: string): { cls: Cls; p: number }[] {
   const t = Math.max(1, Math.sqrt(n)), mx = Math.max(...s), e = [...s].map(v => Math.exp((v - mx) / t)), z = e.reduce((a, b) => a + b, 0);
   return m.classes.map((cls, i) => ({ cls, p: e[i] / z })).sort((a, b) => b.p - a.p);
 }
-export const CLS_LABEL: Record<Cls, string> = { payment: 'a payment', late: 'a late-payment', tax: 'a tax', term: 'a term', renewal: 'a renewal', cancel: 'a cancellation', deadline: 'a deadline', notice: 'a notices', insurance: 'an insurance', other: 'a general' };
+export const CLS_LABEL: Record<Cls, string> = { payment: 'a payment', late: 'a late-payment', tax: 'a tax', term: 'a term', renewal: 'a renewal', cancel: 'a cancellation', deadline: 'a deadline', notice: 'a notices', insurance: 'an insurance', duty: 'a repeating-duty', other: 'a general' };
 
 // ---------- 2. Re-reading the values a second way ----------
 const UNIT: Record<string, number> = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, first: 1, second: 2, third: 3, fifth: 5, tenth: 10, fifteenth: 15 };
@@ -86,6 +87,7 @@ export function reread(f: Fact, q: string): Second {
     return { agree: n === f.days && (f.biz === undefined || biz === f.biz), v: isNaN(n) ? 'no period read' : `${n} ${biz ? 'business ' : ''}days`, note: n !== f.days ? 'Read a different period' : f.biz !== undefined && biz !== f.biz ? (biz ? 'Reads as business days' : 'Reads as calendar days') : !isNaN(w) ? 'Words and figures match' : 'Re-read from the figures', strong: !isNaN(w) };
   }
   if (f.pct !== undefined) { const w = wordsBefore(q, /per\s?cent/), dg = q.match(/(\d+(?:\.\d+)?)\s?%/), n = !isNaN(w) ? w : dg ? +dg[1] : NaN; if (!isNaN(w) && dg && +dg[1] !== w) return { agree: false, v: `${w}%`, note: `The words say ${w}% but the figures say ${dg[1]}%` }; return { agree: n === f.pct, v: isNaN(n) ? 'no rate read' : `${n}%`, note: !isNaN(w) ? 'Words and figures match' : 'Re-read from the figures', strong: !isNaN(w) }; }
+  if (f.every) { const got = everyByWords(q), ok = got.includes(f.every); return { agree: ok, v: got.join(' or ') || 'no schedule read', note: 'Listed every word about how often', strong: ok && got.length === 1 && !f.dated }; }
   if (f.tax) { const ok = t.some(x => /^(gst|hst|pst|qst|tax|taxes)/.test(x)) && t.some(x => ['exclusive', 'plus', 'addition', 'additional', 'added', 'before'].includes(x)); return { agree: ok, v: ok ? 'exclusive of tax' : 'tax wording unclear', note: 'Looked for tax words', strong: true }; }
   if (f.methods) { const got = [['email', 'email'], ['courier', 'courier'], ['registered', 'registered mail'], ['fax', 'fax'], ['hand', 'hand delivery']].filter(([k]) => t.includes(k)).map(x => x[1]); return { agree: got.length === f.methods.length && f.methods.every(m => got.includes(m)), v: got.join(' and ') || 'no method read', note: 'Listed every delivery word', strong: true }; }
   return { agree: false, v: 'not read', note: '' };
@@ -109,7 +111,7 @@ export function secondCheck(c: Contract, found?: (it: Item) => boolean): { contr
     if (it.k === 'r') { differ++; return { ...it, ai: r.v }; }
     if (!r.agree) { differ++; return { ...it, k: 'y' as const, ai: r.v, conf: [{ by: 'Rules check', v: it.value, quote: it.quote, ref: it.ref, qid: it.qid, note: 'Read by pattern' }, { by: 'On-device AI', v: r.v, quote: it.quote, ref: it.ref, qid: it.qid, note: r.note }] }; }
     // The value matches. It only counts as agreed if the classifier also sees the same kind of clause.
-    const kindOk = top.cls === f.cls || (kinds[1].cls === f.cls && kinds[1].p > 0.25);
+    const kindOk = (f.cls === 'duty' && ['insurance', 'deadline', 'notice', 'other'].includes(top.cls)) || top.cls === f.cls || (kinds[1].cls === f.cls && kinds[1].p > 0.25);
     if (!kindOk) { differ++; return { ...it, k: 'y' as const, ai: `${r.v}, but it reads like ${CLS_LABEL[top.cls]} clause` }; }
     // Same figures read twice is not two checks. Without separate evidence the item stays with the user.
     if (!r.strong) { differ++; return { ...it, aiNote: `Read two ways. Both found ${r.v}, but ${f.iso !== undefined ? 'dates are written only once' : 'the clause doesn’t spell it out in words'}, so one check had nothing to compare against.` }; }
