@@ -41,7 +41,7 @@ export interface Clause {
   pre: string; hl: string; post: string;
   /** A fixed date (ISO), when the clause has one. */
   date?: string;
-  review: boolean; /** Both readings found the same value but one had nothing separate to compare: "Confirm N that look right" may take it. */ bulk: boolean; dismissed: boolean;
+  review: boolean; /** Both readings found the same value but one had nothing separate to compare: "Confirm N that look right" may take it. */ bulk: boolean; dismissed: boolean; /** How often it repeats, when it does. */ every?: string;
   trigs: Trigger[]; /** When each hand-marked trigger happened, by trigger index. */ happened: Record<number, string>;
   /** Two readings of the key term, when they differ and the user hasn't chosen. */ sides?: string[];
   order: number;
@@ -177,7 +177,7 @@ function contractClauses(c: Contract): Clause[] {
       title: e.title || it.sentence || quote.slice(0, 90), type, term: term || '', who, art: articleOf(c, sec), sec: sec ? '§' + sec : '', page: it.page, lines: c.lines,
       pre: at >= 0 ? text.slice(0, at) : '', hl: at >= 0 ? quote : quote, post: at >= 0 ? text.slice(at + quote.length) : '',
       date: e.iso || (it.iso && it.recur ? isoOf(nextOccurrence(it.iso, it.recur, today())) : it.iso), review: c.conf[it.id] === undefined && !c.dis[it.id] && (!agreed(it) || !!sides || trigs.some(t => !t.if || !t.then || !t.win)), bulk: !!it.aiNote && !sides, dismissed: !!c.dis[it.id],
-      trigs, happened: fired, sides, order,
+      every: it.recur === 'monthly' ? 'Every month' : it.recur === 'yearly' ? 'Every year' : undefined, trigs, happened: fired, sides, order,
     });
   }
   return out;
@@ -191,8 +191,10 @@ export function base(all: Clause[], v: View, hays?: Map<string, string>): Clause
   const q = v.q.trim().toLowerCase();
   return all.filter(c => c.dismissed === v.bin && (v.file === 'all' || c.cid === v.file) && (!v.types.length || v.types.includes(c.type)) && (!q || (hays?.get(c.key) ?? hay(c)).includes(q)));
 }
+/** "Every month", "Every year": a clause on a schedule belongs to the Timeline, not to Triggers. */
+export const everyOf = (c: Clause): string => c.trigs.find(t => t.kind === 'repeats')?.win ?? c.every ?? '';
 /** Clauses shown in the current view, before the status segment. */
-export const inView = (b: Clause[], view: View['view']) => view === 'timeline' ? b.filter(c => dueOf(c)) : view === 'triggers' ? b.filter(c => c.trigs.length) : b;
+export const inView = (b: Clause[], view: View['view']) => view === 'timeline' ? b.filter(c => dueOf(c) || everyOf(c)) : view === 'triggers' ? b.filter(c => c.trigs.some(t => t.kind !== 'repeats')) : b;
 export function counts(v: Clause[]) { return { all: v.length, review: v.filter(c => c.review).length, renew: v.filter(c => c.type === 'Renewal').length }; }
 export function bySegment(v: Clause[], status: View['status'], view: View['view']): Clause[] {
   const st = status === 'renew' && view !== 'timeline' ? 'all' : status;
@@ -214,12 +216,14 @@ export function groupList(l: Clause[], by: View['groupBy'], fileOrder: { id: str
 export function timeline(l: Clause[], today: string): Group[] {
   const items = l.filter(c => dueOf(c)).sort((a, b) => dueOf(a) < dueOf(b) ? -1 : dueOf(a) > dueOf(b) ? 1 : a.order - b.order), out: Group[] = [];
   for (const c of items) { const d = dueOf(c), over = dayDiff(d, today) < 0, id = over ? 'overdue' : d.slice(0, 7); let g = out.find(x => x.id === id); if (!g) out.push(g = { id, name: over ? 'Overdue' : monthName(d), items: [], pending: 0 }); g.items.push(c); if (c.review) g.pending++; }
+  // Repeating clauses with no start date stated still belong here, after the dated ones.
+  const loose = l.filter(c => !dueOf(c) && everyOf(c)); if (loose.length) out.push({ id: 'schedule', name: 'On a schedule', items: loose, pending: loose.filter(c => c.review).length });
   return out;
 }
 export interface TRow { c: Clause; i: number; t: Trigger }
 /** Triggers: one row per trigger, grouped by kind in the order of KIND. */
 export function triggerGroups(l: Clause[]): { kind: TKind; rows: TRow[] }[] {
-  return (Object.keys(KIND) as TKind[]).map(kind => ({ kind, rows: l.flatMap(c => c.trigs.map((t, i) => ({ c, i, t })).filter(r => r.t.kind === kind)) })).filter(g => g.rows.length);
+  return (Object.keys(KIND) as TKind[]).filter(k => k !== 'repeats').map(kind => ({ kind, rows: l.flatMap(c => c.trigs.map((t, i) => ({ c, i, t })).filter(r => r.t.kind === kind)) })).filter(g => g.rows.length);
 }
 /** The next clause that needs review after `key`, wrapping around. */
 export function nextReview(flat: Clause[], key: string): string {

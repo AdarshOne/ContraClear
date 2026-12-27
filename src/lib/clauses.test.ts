@@ -122,3 +122,10 @@ it('only uncertain clauses need review', () => {
   for (const x of c.items) if (x.k !== 'g') expect(by(x.id).review).toBe(true);
   expect(c.items.filter(x => x.k === 'g' && !by(x.id).review).length).toBeGreaterThan(0);
 });
+
+it('schedules live on the timeline, not in triggers', () => {
+  const c = sampleContract(), l = toClauses([c]), rep = (d?: string): Clause => ({ ...l[0], key: 'x', date: d, every: undefined, trigs: [{ kind: 'repeats', if: 'Every year', then: 'Renew insurance', who: '', win: 'Every year', phrase: '', next: d }] });
+  expect(inView([rep()], 'triggers')).toEqual([]); expect(triggerGroups([rep()])).toEqual([]);
+  expect(timeline([rep()], TODAY).map(g => g.name)).toEqual(['On a schedule']);
+  expect(timeline([rep('2027-01-10')], TODAY).map(g => g.name)).toEqual(['January 2027']);
+});

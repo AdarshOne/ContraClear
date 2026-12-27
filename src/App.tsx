@@ -12,6 +12,7 @@ import { auth, Locked, Notice, Setup, Welcome } from './ui/Gate';
 import { Drop, Processing, type Job } from './ui/Add';
 import { ScanStatus } from './ui/ScanStatus';
 import { Dash } from './ui/Dash';
+import { Tutorial, TUT_DASH, TUT_LAST } from './ui/Tutorial';
 import { DeletePanel } from './ui/Panels';
 import { SiteChrome } from './ui/SiteChrome';
 import { slimDb } from './lib/slim';
@@ -50,6 +51,9 @@ export function App() {
   // Auto-lock after idle, with a quiet countdown for the last minute.
   useEffect(() => { if (phase !== 'app' || focus) return; const bump = () => { last.current = Date.now(); }; const ev = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const; ev.forEach(e => addEventListener(e, bump, { passive: true })); const t = setInterval(() => { const left = (LOCK_MS[dbRef.current.settings.lock] || 9e5) - (Date.now() - last.current); if (left <= 0) lock(); else setCount(left <= 6e4 ? Math.ceil(left / 1000) : 0); }, 1000); return () => { ev.forEach(e => removeEventListener(e, bump)); clearInterval(t); }; }, [phase, focus]);
 
+  // Shown once, to someone with no contracts yet; afterwards it's behind "Show Tutorial" and ⌘K.
+  const [tut, setTut0] = useState<number | null>(null), setTut = (n: number | null) => { setTut0(n); if (n === null) try { localStorage.setItem('cc.tut', 'done'); } catch { /* private mode */ } };
+  useEffect(() => { if (phase !== 'app') return setTut0(null); let seen = ''; try { seen = localStorage.getItem('cc.tut') || ''; } catch { /* private mode */ } if (!seen && !dbRef.current.contracts.length) setTut0(0); }, [phase]);
   const add = (inputs: Input[]) => { if (!inputs.length) return; skip.current = false; setPaused(false); setJobs(js => [...js.filter(j => j.input.ocr && (j.state === 'reading' || j.state === 'waiting')), ...inputs.map(input => ({ id: crypto.randomUUID(), input, state: 'waiting' as const }))]); setScreen('run'); };
   const patch = (id: string, p: Partial<Job>) => setJobs(js => js.map(j => j.id === id ? { ...j, ...p } : j));
   // Two lanes: scans (OCR) read in the background while other files keep going and the workspace stays usable.
@@ -102,6 +106,9 @@ export function App() {
   if (pub) return phase === 'boot' ? pub : <SiteChrome>{pub}</SiteChrome>;
 
   const has = db.contracts.length > 0, showWs = screen === 'ws' && has;
+  // The tutorial step for the screen you're on. It carries on by itself from adding a file to the dashboard.
+  const running = screen === 'run' && jobs.length > 0, tutAt = tut === null ? null : showWs ? Math.max(tut, TUT_DASH) : tut >= TUT_DASH ? null : !running ? 0 : jobs.some(j => j.state === 'failed') ? null : 1;
+  const addSample = () => { const c = db.contracts.find(x => x.sample) ?? sampleContract(); setDb(d => d.contracts.some(x => x.id === c.id) ? d : { ...d, contracts: [...d.contracts, c] }); setActive(c.id); setWsKey(k => ({ n: k.n + 1, home: false })); setScreen('ws'); };
   return <>
     {removed && <div className="toast" role="status">Removed {removed.c.files[0] || removed.c.name} and everything found in it.<button className="toast-b" onClick={undoRemove}>Undo</button></div>}
     {screen !== 'run' && <ScanStatus jobs={jobs.filter(j => j.input.ocr && (j.state === 'reading' || j.state === 'waiting' || j.state === 'failed'))} contracts={db.contracts} onStop={j => j.state === 'reading' ? ocrAbort.current?.abort() : patch(j.id, { state: 'cancelled' })} onDismiss={j => patch(j.id, { state: 'cancelled' })} onOpen={id => { setActive(id); }} />}
@@ -109,10 +116,11 @@ export function App() {
     {count > 0 && <div className="sbar" role="status" style={{ position: 'fixed', zIndex: 96 }}>Locking in <b className="num">0:{String(count).padStart(2, '0')}</b> because you’ve been away.<button className="b" onClick={() => { last.current = Date.now(); setCount(0); }}>Stay unlocked</button></div>}
     {saveErr && <div className="sbar" role="alert" style={{ position: 'fixed', zIndex: 96 }}>This device is out of space for ContraClear. New changes can’t be saved. Export a vault file, then remove old contracts.</div>}
     {showWs ? <Dash key={wsKey.n} db={db} setDb={setDb} active={active} setActive={setActive} fileFor={id => files.current.get(id)} onFile={(id, f) => files.current.set(id, f)} onRemove={removeContract} focus={focus} startHome={wsKey.home && !focus} onAdd={() => setScreen('drop')} onLock={lock} onDelete={() => setDel(true)}
-        onSample={() => { const c = sampleContract(); setDb(d => ({ ...d, contracts: [...d.contracts, c] })); setActive(c.id); setWsKey(k => ({ n: k.n + 1, home: false })); }}
+        onSample={addSample} onTutorial={() => setTut(TUT_DASH)}
         onSignOut={async () => { await lock(); auth.clear(); setPhase('signedout'); }} />
       : screen === 'run' && jobs.length ? <Processing jobs={jobs} paused={paused} onSkip={() => { skip.current = true; }} onCancel={cancel} onPause={() => setPaused(p => !p)} onOpen={id => openWs(id, !id)} onRetry={retry} onChoose={() => { setJobs([]); setScreen('drop'); }} />
-      : <Drop over={over} hasContracts={has} onAdd={add} onBack={() => openWs(undefined, true)} />}
+      : <Drop over={over} onTutorial={tutAt === null ? () => setTut(0) : undefined} hasContracts={has} onAdd={add} onBack={() => openWs(undefined, true)} />}
+    {tutAt !== null && !over && <Tutorial key={tutAt} step={tutAt} onSkip={() => setTut(null)} onBack={() => setTut(tutAt - 1)} onNext={() => setTut(tutAt === TUT_LAST ? null : tutAt + 1)} onSample={addSample} />}
     {over && showWs && <div className="ov" style={{ alignItems: 'center', paddingTop: 16, pointerEvents: 'none' }} aria-hidden><div style={{ borderRadius: 24, padding: '40px 56px', background: '#fff', fontSize: 28, fontWeight: 500, boxShadow: '0 24px 60px rgba(0,0,0,.24)' }}>Let go to add it.</div></div>}
     {del && <DeletePanel n={db.contracts.length} onClose={() => setDel(false)} onDelete={async () => { abort.current?.abort(); ocrAbort.current?.abort(); await vault.destroy(); auth.clear(); net.reset(); setDel(false); setDbRaw(emptyDb()); setHasVault(false); setPhase('deleted'); }} />}
   </>;

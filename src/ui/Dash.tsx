@@ -1,10 +1,10 @@
 // The main screen, per CONTRACLEAR-HANDOFF.md: sidebar (views + files), clause list / timeline / triggers, inspector.
 // Derivations live in src/lib/clauses.ts; this file is layout and wiring.
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, ChevronDown, ChevronRight, ChevronUp, Files, Download, FileText, Info, Pencil, Plus, Trash2, TriangleAlert, Upload, X, Zap, Check, Search, Calendar, KeyRound, RotateCcw } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronRight, ChevronUp, Files, Download, FileText, Info, Pencil, Plus, Repeat, Trash2, TriangleAlert, Upload, X, Zap, Check, Search, Calendar, KeyRound, RotateCcw } from 'lucide-react';
 import type { Contract, Db, Edits } from '../lib/types';
 import { isNeed } from '../lib/types';
-import { KIND, TYPES, TYPEDEF, base, bySegment, counts, dueOf, dayDiff, full, groupList, hay, inView, nextReview, rel, short, sorted, timeline, toClauses, trigDue, trigDueText, triggerGroups, addIso, type Clause, type CType, type View } from '../lib/clauses';
+import { KIND, TYPES, TYPEDEF, everyOf, base, bySegment, counts, dueOf, dayDiff, full, groupList, hay, inView, nextReview, rel, short, sorted, timeline, toClauses, trigDue, trigDueText, triggerGroups, addIso, type Clause, type CType, type View } from '../lib/clauses';
 import { addPicked, clauseOf, quoteOf } from '../lib/itemview';
 import { iso as isoOf, today as todayD } from '../lib/dates';
 import { download, toCsv, calEvents } from '../lib/exporters';
@@ -17,7 +17,7 @@ import { Divider, FileName, MenuBox } from './menu';
 import { CalendarPanel, EnginePanel, FilesPanel, SharePanel } from './Panels';
 import '../styles/dash.css';
 
-interface Props { db: Db; setDb: (f: (d: Db) => Db) => void; active: string; setActive: (id: string) => void; fileFor: (id: string) => File | undefined; onFile: (id: string, f: File) => void; onRemove: (id: string) => void; focus?: boolean; startHome?: boolean; onAdd: () => void; onLock: () => void; onSample: () => void; onDelete: () => void; onSignOut: () => void }
+interface Props { db: Db; setDb: (f: (d: Db) => Db) => void; active: string; setActive: (id: string) => void; fileFor: (id: string) => File | undefined; onFile: (id: string, f: File) => void; onRemove: (id: string) => void; focus?: boolean; startHome?: boolean; onAdd: () => void; onLock: () => void; onSample: () => void; onDelete: () => void; onSignOut: () => void; onTutorial: () => void }
 const store = { get: <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set: (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform), MOD = MAC ? '⌘' : 'Ctrl ';
 const Warn = () => <TriangleAlert className="d-warn" size={16} strokeWidth={2} role="img" aria-label="Needs review" />;
@@ -33,7 +33,7 @@ const Row = memo(function Row({ c, idx, sel, showFile, nick, onPick, onOpen, onM
   </tr>;
 });
 
-export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, focus = false, startHome, onAdd, onLock, onSample, onDelete, onSignOut }: Props) {
+export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, focus = false, startHome, onAdd, onLock, onSample, onDelete, onSignOut, onTutorial }: Props) {
   const cs = db.contracts, TODAY = isoOf(todayD());
   const [v, setV0] = useState<View>(() => ({ view: store.get('cc.view', 'list' as View['view']), file: !startHome && active && cs.some(x => x.id === active) && cs.length > 1 ? active : 'all', q: '', types: [], status: 'all', sort: store.get('cc.sort', { key: '', dir: 'asc' } as View['sort']), groupBy: store.get('cc.group', 'file'), bin: false }));
   const set = (p: Partial<View>) => setV0(o => ({ ...o, ...p }));
@@ -139,7 +139,7 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
   // ---- ⌘K: search clauses and run commands ----
   const cmds: [string, () => void][] = [['Add files', onAdd], ['Export: CSV', exportCsv], ['Export: calendar file (.ics)…', openCal], ['Export: encrypted vault file, or import one…', () => setPanel('share')],
     ['Read with: rules only', () => pickEngine('rules')], ['Read with: quick on-device model (no download)', () => pickEngine('device')], ['Read with: GLiNER on-device reader (192 MB once, fast)…', () => pickEngine('gliner')], ['Read with: on-device AI model, Qwen3.5 4B (2.4 GB once)…', () => pickEngine('llm')],
-    ['What happens to my files?', () => setPanel('files')], ...(binN ? [['Open the recycle bin', () => set({ bin: true, file: 'all', view: 'list' })] as [string, () => void]] : []),
+    ['What happens to my files?', () => setPanel('files')], ['Show the tutorial', onTutorial], ...(binN ? [['Open the recycle bin', () => set({ bin: true, file: 'all', view: 'list' })] as [string, () => void]] : []),
     ...(cs.some(x => x.sample) ? [] : [['Open the sample contract', onSample] as [string, () => void]]), ...(focus ? [] : [['Lock vault', onLock], ['Sign out', onSignOut], ['Delete everything on this device…', onDelete]] as [string, () => void][])];
   const cq = cmd?.q.trim().toLowerCase() || '';
   const cRes = cq.length > 1 ? all.filter(c => !c.dismissed && hays.get(c.key)!.includes(cq)).slice(0, 6) : [];
@@ -256,12 +256,12 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
             {!list.length && (v.bin ? <div className="d-empty"><div>The recycle bin is empty</div></div> : searching || stat !== 'all' ? empty('No clauses match') : <div className="d-empty"><div>No clauses yet</div><p>Add a signed contract to see what you owe, to whom and when.</p><button className="d-sec" onClick={onAdd}>Add files</button></div>)}
           </div>}
           {isTL && <div className="d-tlw">
-            {tl.map(g => <section key={g.id}><div className="d-gh d-tlh"><h3>{g.name}</h3><span className="d-mute">{g.items.length} {g.items.length === 1 ? 'date' : 'dates'}</span>{g.pending > 0 && <span className="d-amber">{g.pending} {g.pending === 1 ? 'needs' : 'need'} review</span>}</div>
-              <ul>{g.items.map(c => { const d = dueOf(c), dd = dayDiff(d, TODAY), hi = c.trigs.findIndex((_, i) => c.happened[i]); return <li key={c.key} id={'cl-' + c.key} className={'d-tl' + (c.key === p?.key ? ' sel' : '')} onClick={() => pickKey(c.key)} onDoubleClick={() => openKey(c.key)} onContextMenu={e => { e.preventDefault(); onMenu(c.key, e.clientX, e.clientY); }}>
-                <div className="d-day"><b>{short(d)}</b><span>{rel(dd, true)}</span></div><span className="d-spine" aria-hidden /><span className="d-dot" aria-hidden />
-                <div className="d-tlt"><button className="d-rt" onClick={e => { e.stopPropagation(); pickKey(c.key); }}>{c.title}</button><span>{c.type} · {nick(c.cid)} {c.sec}{hi >= 0 ? ' · triggered ' + short(c.happened[hi]) : ''}</span></div>{c.review && <Warn />}</li>; })}</ul></section>)}
+            {tl.map(g => <section key={g.id}><div className="d-gh d-tlh"><h3>{g.name}</h3><span className="d-mute">{g.items.length} {g.id === 'schedule' ? (g.items.length === 1 ? 'clause' : 'clauses') : g.items.length === 1 ? 'date' : 'dates'}</span>{g.pending > 0 && <span className="d-amber">{g.pending} {g.pending === 1 ? 'needs' : 'need'} review</span>}</div>
+              <ul>{g.items.map(c => { const d = dueOf(c), ev = everyOf(c), hi = c.trigs.findIndex((_, i) => c.happened[i]); return <li key={c.key} id={'cl-' + c.key} className={'d-tl' + (c.key === p?.key ? ' sel' : '')} onClick={() => pickKey(c.key)} onDoubleClick={() => openKey(c.key)} onContextMenu={e => { e.preventDefault(); onMenu(c.key, e.clientX, e.clientY); }}>
+                <div className="d-day">{d ? <><b>{short(d)}</b><span>{rel(dayDiff(d, TODAY), true)}</span></> : <b>{ev}</b>}</div><span className="d-spine" aria-hidden /><span className="d-dot" aria-hidden />
+                <div className="d-tlt"><button className="d-rt" onClick={e => { e.stopPropagation(); pickKey(c.key); }}>{c.title}</button><span>{d && ev && <><Repeat size={12} strokeWidth={2.2} aria-hidden /> {ev} · </>}{c.type} · {nick(c.cid)} {c.sec}{hi >= 0 ? ' · triggered ' + short(c.happened[hi]) : ''}</span></div>{c.review && <Warn />}</li>; })}</ul></section>)}
             {!tl.length && empty('No dated clauses match')}
-            {(() => { const nd = b.filter(c => !dueOf(c)).length; return nd > 0 && <p className="d-note">{nd} {nd === 1 ? 'clause has' : 'clauses have'} no date yet and {nd === 1 ? 'isn’t' : 'aren’t'} shown here. Switch to List to see {nd === 1 ? 'it' : 'them'}.</p>; })()}
+            {(() => { const nd = b.filter(c => !dueOf(c) && !everyOf(c)).length; return nd > 0 && <p className="d-note">{nd} {nd === 1 ? 'clause has' : 'clauses have'} no date yet and {nd === 1 ? 'isn’t' : 'aren’t'} shown here. Switch to List to see {nd === 1 ? 'it' : 'them'}.</p>; })()}
           </div>}
           {isTR && <div className="d-trw">
             <div className="d-trg-h d-grid"><span /><span>If this happens</span><span /><span>Then</span><span /><span>Within</span></div>

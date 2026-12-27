@@ -11,7 +11,7 @@ type Found = { file: File; path: string; on: boolean };
 const toInputs = (files: File[], src: string): Input[] => files.map(f => ({ name: f.name, file: f, src }));
 async function walk(dir: any, path: string, out: Found[]) { for await (const [name, h] of dir.entries()) { if (h.kind === 'directory') { if (out.length < 500) await walk(h, path + '/' + name, out); } else if (/\.(pdf|docx)$/i.test(name)) out.push({ file: await h.getFile(), path, on: true }); } }
 
-export function Drop({ over, hasContracts, onAdd, onBack }: { over: boolean; hasContracts: boolean; onAdd: (i: Input[]) => void; onBack: () => void }) {
+export function Drop({ over, hasContracts, onAdd, onBack, onTutorial }: { onTutorial?: () => void; over: boolean; hasContracts: boolean; onAdd: (i: Input[]) => void; onBack: () => void }) {
   const [panel, setPanel] = useState<'' | 'folder' | 'list' | 'drive' | 'paste'>(''); const [found, setFound] = useState<Found[]>([]); const [dir, setDir] = useState(''); const [busy, setBusy] = useState(false); const [text, setText] = useState('');
   const pick = useRef<HTMLInputElement>(null), pickDir = useRef<HTMLInputElement>(null);
   const chooseFolder = async () => {
@@ -32,7 +32,7 @@ export function Drop({ over, hasContracts, onAdd, onBack }: { over: boolean; has
         <button className="b pri" style={{ minHeight: 48, minWidth: 180 }} onClick={() => pick.current?.click()}>Choose files</button>
         <p className="pp">Read on this device. Nothing is uploaded. PDF or Word, up to {MAX_MB} MB and {MAX_PAGES} pages.</p>
         <div className="acts"><span className="faint">Or add from:</span><button className="b q" onClick={() => setPanel('folder')}><FolderOpen size={18} aria-hidden />Folder on this computer</button><button className="b q" onClick={() => setPanel('drive')}><HardDrive size={18} aria-hidden />Google Drive</button><button className="b q" onClick={() => setPanel('paste')}><ClipboardPaste size={18} aria-hidden />Paste text</button></div>
-        {hasContracts && <button className="lk" onClick={onBack}>Back to my contracts</button>}</>}
+        {(hasContracts || onTutorial) && <div className="acts">{hasContracts && <button className="lk" onClick={onBack}>Back to my contracts</button>}{onTutorial && <button className="lk" onClick={onTutorial}>Show Tutorial</button>}</div>}</>}
     </main>
       {panel === 'folder' && sheet('Add a folder from this computer', <><h2 className="ph">Add a folder from this computer</h2><p className="pp">Your browser will ask to let ContraClear read one folder. It reads only that folder, only on this device. Nothing is uploaded.</p><div className="acts"><button className="b q" onClick={() => setPanel('')}>Cancel</button><button className="b pri" autoFocus disabled={busy} onClick={chooseFolder}>{busy ? `Looking in ${dir}…` : 'Choose a folder'}</button></div></>)}
       {panel === 'list' && sheet('Files found', <><h2 className="ph">{found.length} {found.length === 1 ? 'file' : 'files'} found</h2><p className="pp">{found.length ? 'All are selected. Untick anything that isn’t a contract.' : `No PDF or Word files in ${dir}.`}</p>
