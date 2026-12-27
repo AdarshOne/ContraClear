@@ -1,12 +1,13 @@
 // Editing a clause, inside the document viewer: the fields on the side, the quote adjusted in the document itself.
-import { useState } from 'react';
+import { useState, type RefObject } from 'react';
 import { X } from 'lucide-react';
 import type { Edits, Item } from '../lib/types';
 import { TYPES, TYPEDEF } from '../lib/clauses';
 export interface Form { title: string; type: string; term: string; iso: string; who: string }
-export function EditPanel({ it, init, quote, onSave, onCancel }: { it: Item; init: Form; clause: string; quote: string; onSave: (e: Edits) => void; onCancel: () => void }) {
+export function EditPanel({ it, init, quote, onSave, onCancel, dirty }: { dirty: RefObject<boolean>; it: Item; init: Form; clause: string; quote: string; onSave: (e: Edits) => void; onCancel: () => void }) {
   const [f, setF0] = useState(init), setF = (p: Partial<Form>) => setF0(o => ({ ...o, ...p }));
   const save = () => onSave({ title: f.title.trim() || undefined, type: f.type, value: f.term, iso: f.iso || undefined, who: f.who, quote: quote !== it.quote ? quote : undefined });
+  dirty.current = quote !== it.quote || (Object.keys(init) as (keyof Form)[]).some(k => f[k] !== init[k]);
   const enter = (e: React.KeyboardEvent) => { if (e.key === 'Enter') { e.preventDefault(); save(); } };
   return <aside className="dv-side" aria-label="Edit this clause">
     <div className="sech"><h2>Edit</h2><button className="ib" onClick={onCancel} aria-label="Cancel editing"><X size={20} aria-hidden /></button></div>
@@ -20,6 +21,6 @@ export function EditPanel({ it, init, quote, onSave, onCancel }: { it: Item; ini
       <label htmlFor="e-date">Date</label><input id="e-date" type="date" value={f.iso} onChange={e => setF({ iso: e.target.value })} onKeyDown={enter} />
       <label htmlFor="e-who">Who</label><input id="e-who" value={f.who} onChange={e => setF({ who: e.target.value })} onKeyDown={enter} />
     </div>
-    <div className="acts"><button className="b pri" onClick={save}>Save</button><button className="b q" onClick={onCancel}>Cancel</button></div>
+    <div className="acts"><button className="b q" onClick={onCancel}>Cancel</button><button className="b pri" onClick={save}>Save</button></div>
   </aside>;
 }

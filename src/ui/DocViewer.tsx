@@ -146,11 +146,14 @@ export function DocViewer({ c, file, page, quote, onClose, onFile, onAdd, edit, 
   // The page shown in the counter is the one crossing the middle of the view.
   const onScroll = () => { const r = box.current; if (!r) return; if (edit) place(); const mid = r.getBoundingClientRect().top + r.clientHeight / 2; for (const el of r.querySelectorAll<HTMLElement>('.dv-page')) { const b = el.getBoundingClientRect(); if (b.top <= mid && b.bottom >= mid) { setCur(+el.dataset.n!); break; } } };
   const go = (n: number) => { const el = box.current?.querySelector<HTMLElement>(`.dv-page[data-n="${n}"]`); el?.scrollIntoView({ block: 'start' }); };
-  const esc = useRef(onClose); esc.current = edit && onCancelEdit ? onCancelEdit : onClose;
+  // Leaving with unsaved edits asks first.
+  const dirty = useRef(false), [leave, setLeave] = useState<(() => void) | null>(null); if (!edit) dirty.current = false;
+  const quit = (f: () => void) => dirty.current ? setLeave(() => f) : f(), stopEdit = () => quit(onCancelEdit ?? onClose), shut = () => quit(onClose);
+  const esc = useRef(onClose); esc.current = leave ? () => setLeave(null) : askFile ? () => setAskFile(false) : pick ? closePick : edit ? stopEdit : shut;
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); esc.current(); } }; addEventListener('keydown', k, true); return () => removeEventListener('keydown', k, true); }, []);
   return <div className="dv" role="dialog" aria-modal="true" aria-label={`Preview of ${c.files[0] || c.name}`}>
     <div className="dv-bar">
-      <button className="ib" onClick={onClose} aria-label="Close preview" autoFocus><X size={20} aria-hidden /></button>
+      <button className="ib" onClick={shut} aria-label="Close" title="Close (Esc)" autoFocus><X size={20} aria-hidden /></button>
       <b className="dv-title">{file?.name || c.files[0] || c.name}</b>
       {pdf && <><button className="ib" onClick={() => go(cur - 1)} aria-label="Previous page"><ChevronLeft size={20} aria-hidden /></button><span className="num" style={{ whiteSpace: 'nowrap' }}>Page {cur} of {pdf.n}</span><button className="ib" onClick={() => go(cur + 1)} aria-label="Next page"><ChevronRight size={20} aria-hidden /></button>
         <button className="ib" onClick={() => setZoom(z => Math.max(0.5, z - 0.25))} aria-label="Zoom out"><ZoomOut size={20} aria-hidden /></button><span className="num faint">{Math.round(zoom * 100)}%</span><button className="ib" onClick={() => setZoom(z => Math.min(2, z + 0.25))} aria-label="Zoom in"><ZoomIn size={20} aria-hidden /></button></>}
@@ -166,14 +169,15 @@ export function DocViewer({ c, file, page, quote, onClose, onFile, onAdd, edit, 
     {file && state === 'ready' && !pick && !edit && <div className="dv-tip faint">{all ? 'Click a highlighted quote to open it, or select wording to add it for review.' : 'Select wording to add it for review.'}</div>}
     {edit && file && hp && (['a', 'b'] as const).map(w => <span key={w} className={'eh eh-' + w + (drag === w ? ' on' : '')} style={{ left: hp[w][0], top: hp[w][1], height: hp[w][2] }} role="slider" tabIndex={0} aria-label={w === 'a' ? 'Start of the quote' : 'End of the quote'} aria-valuetext={q.slice(0, 40)} onPointerDown={hDown(w)} onPointerMove={hMove} onPointerUp={() => setDrag('')} onPointerCancel={() => setDrag('')} onKeyDown={hKey(w)} />)}
     </div>
-    {edit && <EditPanel it={edit.it} init={edit.init} clause={edit.clause} quote={q} onSave={edit.onSave} onCancel={onCancelEdit ?? onClose} />}
-    {askFile && <Modal label="Re-upload the document" onClose={() => setAskFile(false)} style={{ maxWidth: 460 }}><h2 className="ph" style={{ margin: 0, fontSize: 22 }}>Re-upload the document to expand the quote</h2><p className="pp" style={{ margin: 0 }}>ContraClear doesn’t keep your files, so only the quote itself is here. {c.sample || c.lines ? 'This contract has no original file to add.' : <>Add <b>{c.files[0] || 'the file'}</b> again to see the words around it. It stays on this device.</>}</p><div className="acts">{!c.sample && !c.lines && <label className="b pri" style={{ cursor: 'pointer' }}>Choose the file<input type="file" hidden accept=".pdf,.docx,.txt" onChange={e => { const f = e.target.files?.[0]; if (f) { setAskFile(false); onFile(f); } }} /></label>}<button className="b q" onClick={() => setAskFile(false)}>{c.sample || c.lines ? 'OK' : 'Cancel'}</button></div></Modal>}
+    {edit && <EditPanel it={edit.it} init={edit.init} clause={edit.clause} quote={q} dirty={dirty} onSave={edit.onSave} onCancel={stopEdit} />}
+    {leave && <Modal label="Discard your changes?" onClose={() => setLeave(null)} style={{ width: 400 }}><h2 className="ph">Discard your changes?</h2><p className="pp">Your edits to this clause haven’t been saved.</p><div className="acts"><button className="b" onClick={() => { dirty.current = false; const f = leave; setLeave(null); f(); }}>Discard</button><button className="b pri" autoFocus onClick={() => setLeave(null)}>Keep editing</button></div></Modal>}
+    {askFile && <Modal label="Re-upload the document" onClose={() => setAskFile(false)} style={{ maxWidth: 460 }}><h2 className="ph">Re-upload the document to expand the quote</h2><p className="pp" style={{ margin: 0 }}>ContraClear doesn’t keep your files, so only the quote itself is here. {c.sample || c.lines ? 'This contract has no original file to add.' : <>Add <b>{c.files[0] || 'the file'}</b> again to see the words around it. It stays on this device.</>}</p><div className="acts"><button className="b q" onClick={() => setAskFile(false)}>{c.sample || c.lines ? 'OK' : 'Cancel'}</button>{!c.sample && !c.lines && <label className="b pri" style={{ cursor: 'pointer' }}>Choose the file<input type="file" hidden accept=".pdf,.docx,.txt" onChange={e => { const f = e.target.files?.[0]; if (f) { setAskFile(false); onFile(f); } }} /></label>}</div></Modal>}
     {pick && <aside className="dv-side" aria-label="Add from selection">
       <div className="sech"><h2>Add for review</h2><button className="ib" onClick={closePick} aria-label="Close"><X size={20} aria-hidden /></button></div>
       <div className="seg3" role="radiogroup" aria-label="What is it?">{([['date', 'Date'], ['money', '$'], ['duty', 'Other']] as const).map(([k, t]) => <button key={k} role="radio" aria-checked={pick.kind === k} onClick={() => setPick({ ...pick, kind: k })}>{t}</button>)}</div>
       <span className="faint" style={{ fontSize: 14 }}>Clause · {c.lines ? 'line' : 'page'} {pick.page}. Select other wording to change it.</span>
       <blockquote className="qt">“{pick.text}”</blockquote>
-      <div className="acts"><button className="b pri" onClick={() => { onAdd(pick); closePick(); }}>Save</button><button className="b q" onClick={closePick}>Cancel</button></div>
+      <div className="acts"><button className="b q" onClick={closePick}>Cancel</button><button className="b pri" onClick={() => { onAdd(pick); closePick(); }}>Save</button></div>
     </aside>}
     </div>
   </div>;

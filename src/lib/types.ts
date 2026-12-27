@@ -54,5 +54,7 @@ export const COL: Record<K, [string, string, string]> = {
 };
 /** Status that drives the UI. One check alone never counts as agreed. */
 export const eff = (it: Item): K => (it.ai === undefined ? (it.k === 'r' || it.k === 'u' ? it.k : 'o') : it.k);
-/** Needs review until the user confirms it (handoff: nothing is verified by default). */
-export const isNeed = (c: Contract, id: number) => c.conf[id] === undefined && !c.dis[id];
+/** Both readings agreed on this item, so it counts as verified without the user. */
+export const agreed = (it: Item) => eff(it) === 'g';
+/** Needs review: the readings didn't agree (or there was only one) and the user hasn't confirmed or dismissed it. */
+export const isNeed = (c: Contract, id: number) => { if (c.conf[id] !== undefined || c.dis[id]) return false; const it = c.items.find(i => i.id === id); return !it || !agreed(it); };

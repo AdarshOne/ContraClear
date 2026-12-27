@@ -20,17 +20,18 @@ test('business days', () => {
   expect(fmt(addBusinessDays(D(2026, 11, 31), 5, 'Ontario'))).toBe('Jan 8, 2027');
 });
 test('exports', () => {
-  const c = sampleContract(); expect(calEvents([c]).length).toBe(0); for (const i of c.items) if (i.k === 'g') c.conf[i.id] = { v: i.value, how: 'confirmed' }; expect(calEvents([c]).length).toBe(5); c.conf[13] = { v: '$620', how: 'confirmed' }; c.conf[14] = { v: '5 business days', how: 'confirmed' }; c.conf[15] = { v: '$0', how: 'edited' };
+  const c = sampleContract(); expect(calEvents([c]).length).toBe(5); c.conf[13] = { v: '$620', how: 'confirmed' }; c.conf[14] = { v: '5 business days', how: 'confirmed' }; c.conf[15] = { v: '$0', how: 'edited' };
   const ev = calEvents([c]); expect(ev.length).toBe(6); const ics = toIcs(ev, '2 weeks and 2 days before');
   expect(ics).toContain('RRULE:FREQ=MONTHLY'); expect(ics.match(/BEGIN:VALARM/g)!.length).toBe(12); expect(toCsv([c]).split('\r\n').length).toBe(16);
 });
 import { classify, reread, secondCheck, wordsToNumber, datesIn } from './second';
 import { processInput } from './pipeline';
 test('number words', () => {
-  expect(wordsToNumber('four thousand five hundred')).toBe(4500); expect(wordsToNumber('six hundred twenty')).toBe(620); expect(wordsToNumber('one and one-half')).toBe(1.5); expect(wordsToNumber('seventy-five')).toBe(75);
+  expect(wordsToNumber('four thousand five hundred')).toBe(4500); expect(wordsToNumber('six hundred twenty')).toBe(620); expect(wordsToNumber('one and one-half')).toBe(1.5); expect(wordsToNumber('one and a half')).toBe(1.5); expect(wordsToNumber('seventy-five')).toBe(75);
   expect(datesIn('from 1 March 2026 until 2027-02-28')).toEqual(['2026-03-01', '2027-02-28']);
 });
 test('re-reading catches what patterns miss', () => {
+  expect(reread({ cls: 'late', pct: 1.5 }, 'interest at one and a half percent (1.5%) per month').agree).toBe(true);
   expect(reread({ cls: 'payment', amt: 650, freq: 'monthly' }, 'Client shall pay a monthly lease charge of six hundred fifteen dollars ($650.00)').note).toContain('words say $615');
   expect(reread({ cls: 'deadline', days: 5, biz: false }, 'within five (5) business days').agree).toBe(false);
   expect(reread({ cls: 'payment', amt: 1200, freq: 'monthly' }, 'an annual fee of $1,200 payable in the first month').agree).toBe(false);

@@ -42,7 +42,7 @@ const NW = '(?:' + Object.keys(UNIT).join('|') + '|hundred|thousand|million|half
 /** "four thousand five hundred" → 4500; "one and one-half" → 1.5. NaN when there are no number words. */
 export function wordsToNumber(text: string): number {
   let total = 0, cur = 0, seen = false, prev = '';
-  for (const w of text.toLowerCase().split(/[^a-z]+/).filter(Boolean)) {
+  for (const w of text.toLowerCase().replace(/\band a half\b/g, 'and one-half').split(/[^a-z]+/).filter(Boolean)) {
     if (w in UNIT) { cur += UNIT[w]; seen = true; }
     else if (w === 'hundred') cur = (cur || 1) * 100;
     else if (w === 'thousand' || w === 'million') { total += (cur || 1) * (w === 'thousand' ? 1e3 : 1e6); cur = 0; }
@@ -52,7 +52,7 @@ export function wordsToNumber(text: string): number {
   }
   return seen ? total + cur : NaN;
 }
-const wordsBefore = (s: string, anchor: RegExp) => { const m = s.match(new RegExp(`((?:${NW}[\\s-]+)+)${anchor.source}`, 'i')); return m ? wordsToNumber(m[1]) : NaN; };
+const wordsBefore = (s: string, anchor: RegExp) => { const m = s.replace(/\band a half\b/gi, 'and one-half').match(new RegExp(`((?:${NW}[\\s-]+)+)${anchor.source}`, 'i')); return m ? wordsToNumber(m[1]) : NaN; };
 const toks = (s: string) => s.toLowerCase().split(/[^a-z0-9$.%]+/).map(x => x.replace(/\.+$/, '')).filter(Boolean);
 const money = (n: number) => '$' + n.toLocaleString('en-CA', { maximumFractionDigits: 2 });
 /** Dates in several written forms, read token by token. */

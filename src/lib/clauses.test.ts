@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { base, bySegment, counts, dueOf, groupList, inView, nextReview, sorted, timeline, trigDueText, triggerGroups, triggersOf, typeFor, asType, type Clause, type Trigger, type View } from './clauses';
+import { sampleContract } from './sample';
+import { base, bySegment, toClauses, counts, dueOf, groupList, inView, nextReview, sorted, timeline, trigDueText, triggerGroups, triggersOf, typeFor, asType, type Clause, type Trigger, type View } from './clauses';
 import type { Item } from './types';
 
 // A slice of the prototype's sample data (its "today" is Dec 12, 2026).
@@ -114,4 +115,10 @@ describe('reading types and triggers from wording', () => {
   it('nothing invented when there is no clock', () => {
     expect(triggersOf(item('All notices must be given by email'), '', 'Notice', '')).toEqual([]);
   });
+});
+
+it('only uncertain clauses need review', () => {
+  const c = sampleContract(), by = (id: number) => toClauses([c]).find(x => x.id === id)!;
+  for (const x of c.items) if (x.k !== 'g') expect(by(x.id).review).toBe(true);
+  expect(c.items.filter(x => x.k === 'g' && !by(x.id).review).length).toBeGreaterThan(0);
 });

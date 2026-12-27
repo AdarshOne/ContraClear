@@ -301,14 +301,6 @@ html,body{height:100%}
 .tbar .fn{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (min-width:901px){.tbar{flex-wrap:nowrap}.tbar .sp{min-width:0}}
 
-/* Signed-in home button (adarshsharma.ca handoff): top-left, above everything, site look. */
-.cc-home{position:fixed;top:16px;left:16px;z-index:100;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;padding:0 16px 0 12px;border:1px solid #e8e8ed;border-radius:999px;background:#fff;color:#1d1d1f;font:500 15px "Inter Tight",system-ui,sans-serif;text-decoration:none;box-shadow:0 1px 2px rgba(0,0,0,.05)}
-.cc-home:hover{background:#F4F4F4}
-.cc-home:focus-visible{outline:3px solid #111;outline-offset:2px}
-.has-home .ws .top .wm{display:none}
-.has-home .ws .top{padding-left:180px}
-.has-home .full{padding-top:80px}
-@media (max-width:900px){.cc-home{width:40px;padding:0}.cc-home span{display:none}.has-home .ws .top{padding-left:68px}}
 .devpill{position:fixed;left:16px;bottom:16px;z-index:95;display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:0 4px 0 12px;border:1px dashed #111;border-radius:999px;background:#fff;font-size:14px}.devpill .lk{min-height:32px}
 
 /* ---- Workspace look, revised to the reference mock (Nov 2026). Tokens only, no new colours. ---- */
@@ -388,8 +380,6 @@ pre.dv-doc{white-space:pre-wrap;font-family:inherit}
 .cpill:hover{background:#F4F4F4}
 .ccard-h .b{min-height:32px;padding:0 12px;border-radius:999px;font-size:14px;border-color:#E3E3E3}
 @media (max-width:900px){.ccol{padding:8px 12px 80px}}
-.has-home .dv-bar{padding-left:180px}
-@media (max-width:900px){.has-home .dv-bar{padding-left:68px}}
 /* ---- Viewer: add from selection ---- */
 .dv-body{flex:1;min-height:0;display:flex}
 .dv-main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
@@ -490,6 +480,43 @@ pre.dv-doc{white-space:pre-wrap;font-family:inherit}
 ::highlight(cc-all){background-color:#FFF4D6;color:inherit}
 .dv-page .textLayer ::highlight(cc-all){background-color:rgba(255,214,102,.3)}
 
-/* A scan reading in the background */
-.bgjob{position:fixed;right:16px;bottom:16px;z-index:95;display:flex;align-items:center;gap:10px;max-width:min(520px,calc(100vw - 32px));background:#fff;border:1px solid #DADADA;border-radius:999px;padding:6px 8px 6px 16px;font-size:14px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
-.bgjob .lk{min-height:32px}
+
+/* ---- One control style everywhere (Dec 2026, Apple HIG pass). Capsule buttons, hairline sheets over a dimmed
+   window, one field style, a press state on every button. Black stays the accent; light appearance only. ---- */
+:root{color-scheme:light;accent-color:#111}
+:focus-visible{outline-color:var(--focus,#2457d6)}
+.b,.ib{border-radius:999px}
+.b{min-height:40px;padding:0 20px;font-size:15px;border-color:#cfcfc8;transition:background .15s,transform .1s}
+.b.pri{border-color:#111}.b.q{border-color:transparent}
+.b:not(:disabled):active,.ib:not(:disabled):active{transform:scale(.98)}
+.b:disabled,.b.pri:disabled{background:#EDEDE9;border-color:transparent;color:#6B6B6B}
+.big,.ph{text-wrap:balance}.pp{text-wrap:pretty}
+.ov,.sheetwrap{background:rgba(20,20,18,.32)}
+.modal{border:0;border-radius:16px;box-shadow:0 0 0 1px rgba(0,0,0,.08),0 24px 60px rgba(0,0,0,.24);animation:sheet .2s cubic-bezier(.22,1,.36,1) both}
+.modal:focus{outline:0}
+@keyframes sheet{from{opacity:0;transform:scale(.98) translateY(-6px)}to{opacity:1;transform:none}}
+.modal .pp,.dv-side .pp{font-size:15px}.modal .ph{font-size:20px;font-weight:600}
+.modal>.acts,.modal form .acts{justify-content:flex-end;margin-top:4px}
+.modal .steps li,.modal .cbx,.modal .lst li{font-size:15px}
+.fld{max-width:380px}.modal .fld{max-width:none}
+.fld input,.fld textarea,.fld select,.rvf input,.rvf select,.set select{border:1px solid var(--field,#8c8c86);border-radius:10px;font-size:15px;min-height:40px}
+.fld input.bad{border-color:#111}
+.dv-side .acts{justify-content:flex-end;position:sticky;bottom:-20px;margin:auto -20px -20px;padding:12px 20px 16px;background:#fff;border-top:1px solid #E3E3E3}
+.dv-side .seg3{border:0;background:#eeeeea}.seg3 button{min-height:32px;font-size:14px}
+.dv-bar{height:56px;padding:0 12px;flex-wrap:nowrap}
+.dv-bar .ib{width:36px;height:36px}
+.dv-title{font-size:14px;font-weight:600}
+.dv-tip{color:#444;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.dv-main:focus-within .dv-scroll:focus-visible{outline-offset:-3px}
+.toast{display:flex;align-items:center;gap:16px;padding:8px 12px 8px 20px;min-height:44px;border-radius:999px;font-size:14px;bottom:24px;box-shadow:0 8px 28px rgba(0,0,0,.24);animation:toast .2s cubic-bezier(.22,1,.36,1) both}
+@keyframes toast{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+.toast .toast-b,.dash .toast-b{flex:none;min-height:28px;padding:0 12px;border:0;border-radius:999px;background:rgba(255,255,255,.18);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.toast-b:hover{background:rgba(255,255,255,.3)!important}.toast-b:focus-visible{outline-color:#fff!important}
+.toast:not(:has(button)){padding-right:20px}
+.lk:hover,.ref:hover{text-decoration-thickness:2px}
+.sbar{box-shadow:0 1px 0 rgba(0,0,0,.08);border-bottom:0}
+@media (prefers-reduced-motion:reduce){.modal,.toast,.d-pop{animation:fade .12s both!important}.toast{transform:translateX(-50%)!important}.b:active,.ib:active{transform:none!important}}
+@media (prefers-contrast:more){.b,.modal,.dv-page,.dv-doc{border:1px solid #111!important}.faint,.mute{color:#222}}
+.fld textarea{min-height:200px;padding:10px 12px}
+.modal .acts .b.q,.dv-side .acts .b.q{border-color:#cfcfc8;text-decoration:none}
+.dv-tip{top:12px;bottom:auto}

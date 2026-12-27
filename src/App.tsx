@@ -87,7 +87,6 @@ export function App() {
 
   // Keep signed-in screens out of search results; only the landing page is indexable.
   useEffect(() => { let m = document.querySelector<HTMLMetaElement>('meta[name=robots]'); if (phase === 'welcome') { m?.remove(); return; } if (!m) { m = document.createElement('meta'); m.name = 'robots'; document.head.appendChild(m); } m.content = 'noindex'; }, [phase]);
-  useEffect(() => { document.body.classList.toggle('has-home', phase === 'app'); }, [phase]);
   const pub = (() => {
     if (phase === 'boot') return <main className="full" aria-busy="true"><span className="spin" role="status" aria-label="Opening ContraClear" /></main>;
     if (phase === 'unsupported') return <Notice title="This browser can’t run ContraClear." body="It needs secure storage that this browser doesn’t have. Try the latest Chrome, Edge, Firefox or Safari." />;
@@ -104,7 +103,7 @@ export function App() {
 
   const has = db.contracts.length > 0, showWs = screen === 'ws' && has;
   return <>
-    {removed && <div className="toast" role="status">Removed {removed.c.files[0] || removed.c.name} and everything found in it.<button onClick={undoRemove} style={{ marginLeft: 12, background: 'none', border: 0, color: '#fff', textDecoration: 'underline', cursor: 'pointer', fontWeight: 600, minHeight: 32 }}>Undo</button></div>}
+    {removed && <div className="toast" role="status">Removed {removed.c.files[0] || removed.c.name} and everything found in it.<button className="toast-b" onClick={undoRemove}>Undo</button></div>}
     {screen !== 'run' && <ScanStatus jobs={jobs.filter(j => j.input.ocr && (j.state === 'reading' || j.state === 'waiting' || j.state === 'failed'))} contracts={db.contracts} onStop={j => j.state === 'reading' ? ocrAbort.current?.abort() : patch(j.id, { state: 'cancelled' })} onDismiss={j => patch(j.id, { state: 'cancelled' })} onOpen={id => { setActive(id); }} />}
     {focus && <div className="devpill" role="status">Testing mode: sign-in skipped<button className="lk" onClick={exitDev}>Exit</button></div>}
     {count > 0 && <div className="sbar" role="status" style={{ position: 'fixed', zIndex: 96 }}>Locking in <b className="num">0:{String(count).padStart(2, '0')}</b> because you’ve been away.<button className="b" onClick={() => { last.current = Date.now(); setCount(0); }}>Stay unlocked</button></div>}
@@ -114,7 +113,7 @@ export function App() {
         onSignOut={async () => { await lock(); auth.clear(); setPhase('signedout'); }} />
       : screen === 'run' && jobs.length ? <Processing jobs={jobs} paused={paused} onSkip={() => { skip.current = true; }} onCancel={cancel} onPause={() => setPaused(p => !p)} onOpen={id => openWs(id, !id)} onRetry={retry} onChoose={() => { setJobs([]); setScreen('drop'); }} />
       : <Drop over={over} hasContracts={has} onAdd={add} onBack={() => openWs(undefined, true)} />}
-    {over && showWs && <div className="ov" style={{ alignItems: 'center', paddingTop: 16, pointerEvents: 'none' }} aria-hidden><div style={{ border: '2px dashed #111', borderRadius: 24, padding: '48px 64px', background: '#fff', fontSize: 32, fontWeight: 500 }}>Let go to add it.</div></div>}
+    {over && showWs && <div className="ov" style={{ alignItems: 'center', paddingTop: 16, pointerEvents: 'none' }} aria-hidden><div style={{ borderRadius: 24, padding: '40px 56px', background: '#fff', fontSize: 28, fontWeight: 500, boxShadow: '0 24px 60px rgba(0,0,0,.24)' }}>Let go to add it.</div></div>}
     {del && <DeletePanel n={db.contracts.length} onClose={() => setDel(false)} onDelete={async () => { abort.current?.abort(); ocrAbort.current?.abort(); await vault.destroy(); auth.clear(); net.reset(); setDel(false); setDbRaw(emptyDb()); setHasVault(false); setPhase('deleted'); }} />}
   </>;
 }

@@ -4,7 +4,7 @@ import { readFile, linesFromText, ReadError } from './read';
 import { runRules, type RawPage } from './rules';
 import { today, iso } from './dates';
 import { secondCheck } from './second';
-export const STAGES = ['Reading the pages', 'Finding the clauses', 'Checking dates and amounts (rules)', 'Asking the AI about the important clauses only', 'Comparing both checks', 'Working out the real deadlines'];
+export const STAGES = ['Reading the pages', 'Finding the clauses', 'Reading dates and amounts', 'Reading the important clauses a second time', 'Comparing the two readings', 'Working out the real deadlines'];
 export interface Progress { stage: number; pages?: number; money?: number; dates?: number; duties?: number; formula?: string; aiOff?: boolean; note?: string; agreed?: number }
 export interface Input { name: string; file?: File; text?: string; src: string; password?: string; raw?: RawPage[]; ocr?: boolean }
 const uid = () => crypto.randomUUID();

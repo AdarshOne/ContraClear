@@ -2,6 +2,7 @@
 // `toClauses` turns what the reader found in each contract into one plain-language clause per item;
 // everything after it is a pure function of clauses + view state, unit-tested in clauses.test.ts.
 import type { Contract, Item } from './types';
+import { agreed } from './types';
 import { parseDate, nextOccurrence, today } from './dates';
 import { clauseOf, quoteOf, sectionOf, articleOf } from './itemview';
 
@@ -40,7 +41,7 @@ export interface Clause {
   pre: string; hl: string; post: string;
   /** A fixed date (ISO), when the clause has one. */
   date?: string;
-  review: boolean; /** Both readings agreed, so "Confirm N that look right" may take it. */ bulk: boolean; dismissed: boolean;
+  review: boolean; /** Both readings found the same value but one had nothing separate to compare: "Confirm N that look right" may take it. */ bulk: boolean; dismissed: boolean;
   trigs: Trigger[]; /** When each hand-marked trigger happened, by trigger index. */ happened: Record<number, string>;
   /** Two readings of the key term, when they differ and the user hasn't chosen. */ sides?: string[];
   order: number;
@@ -156,7 +157,7 @@ export function typeFor(it: Item, clause: string, edited?: string): CType {
 }
 
 export const extOf = (name: string): Clause['ext'] => { const e = name.split('.').pop()!.toLowerCase(); return e === 'pdf' ? 'pdf' : e === 'docx' || e === 'doc' ? 'docx' : 'txt'; };
-/** One clause per item. Review state: nothing counts as verified until the user confirms it. */
+/** One clause per item. A clause needs review when the two readings didn't agree, or a trigger part isn't stated. */
 const cache = new WeakMap<Contract, Clause[]>();
 export function toClauses(cs: Contract[]): Clause[] {
   const out: Clause[] = []; let order = 0;
@@ -170,20 +171,20 @@ function contractClauses(c: Contract): Clause[] {
     const sec = sectionOf(it, c), type = typeFor(it, text, e.type), who = e.who || it.who;
     const sides = it.conf && it.ai !== undefined && c.pick[it.id] === undefined && c.conf[it.id] === undefined ? it.conf.map(x => x.v) : undefined;
     const term = c.conf[it.id]?.v ?? e.value ?? (it.conf && c.pick[it.id] !== undefined ? it.conf[c.pick[it.id]].v : it.value);
-    const fired = c.fired?.[it.id] ?? {};
+    const fired = c.fired?.[it.id] ?? {}, trigs = triggersOf(it, text, type, who);
     out.push({
       key: c.id + ':' + it.id, cid: c.id, id: it.id, file: c.files[0] || c.name, ext: extOf(c.files[0] || ''),
       title: e.title || it.sentence || quote.slice(0, 90), type, term: term || '', who, art: articleOf(c, sec), sec: sec ? '§' + sec : '', page: it.page, lines: c.lines,
       pre: at >= 0 ? text.slice(0, at) : '', hl: at >= 0 ? quote : quote, post: at >= 0 ? text.slice(at + quote.length) : '',
-      date: e.iso || (it.iso && it.recur ? isoOf(nextOccurrence(it.iso, it.recur, today())) : it.iso), review: c.conf[it.id] === undefined && !c.dis[it.id], bulk: it.k === 'g' && it.ai !== undefined && !sides, dismissed: !!c.dis[it.id],
-      trigs: triggersOf(it, text, type, who), happened: fired, sides, order,
+      date: e.iso || (it.iso && it.recur ? isoOf(nextOccurrence(it.iso, it.recur, today())) : it.iso), review: c.conf[it.id] === undefined && !c.dis[it.id] && (!agreed(it) || !!sides || trigs.some(t => !t.if || !t.then || !t.win)), bulk: !!it.aiNote && !sides, dismissed: !!c.dis[it.id],
+      trigs, happened: fired, sides, order,
     });
   }
   return out;
 }
 
 // ---- view derivations ----
-export interface View { view: 'list' | 'timeline' | 'triggers'; file: string; q: string; types: CType[]; status: 'all' | 'review' | 'renew'; sort: { key: '' | 'title' | 'type' | 'status'; dir: 'asc' | 'desc' }; groupBy: 'file' | 'type' | 'none'; bin: boolean }
+export interface View { view: 'list' | 'timeline' | 'triggers'; file: string; q: string; types: CType[]; status: 'all' | 'review' | 'renew'; sort: { key: '' | 'title' | 'type' | 'term' | 'loc' | 'status'; dir: 'asc' | 'desc' }; groupBy: 'file' | 'type' | 'none'; bin: boolean }
 export const hay = (c: Clause) => (c.title + ' ' + c.type + ' ' + c.term + ' ' + c.pre + c.hl + c.post + ' ' + c.file).toLowerCase();
 /** Filter by file, recycle bin, type and search. `hays` caches the search text per clause. */
 export function base(all: Clause[], v: View, hays?: Map<string, string>): Clause[] {
@@ -199,7 +200,7 @@ export function bySegment(v: Clause[], status: View['status'], view: View['view'
 }
 export function sorted(l: Clause[], s: View['sort']): Clause[] {
   if (!s.key) return l; const d = s.dir === 'asc' ? 1 : -1;
-  const val = (c: Clause) => s.key === 'status' ? (c.review ? 0 : 1) : String(c[s.key as 'title' | 'type']).toLowerCase();
+  const val = (c: Clause) => s.key === 'loc' ? c.order : s.key === 'status' ? (c.review ? 0 : 1) : String(c[s.key as 'title' | 'type' | 'term']).toLowerCase();
   return l.slice().sort((a, b) => { const x = val(a), y = val(b); return x < y ? -d : x > y ? d : a.order - b.order; });
 }
 export interface Group { id: string; name: string; items: Clause[]; pending: number }

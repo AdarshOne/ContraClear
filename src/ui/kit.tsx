@@ -16,9 +16,11 @@ export function Badge() {
   return <div className={sent ? 'badge pulse' : 'badge'} role="status" aria-live="polite"><i /><span>{sent ? 'Masked text sent to your provider' : 'Nothing leaves this device'}</span><b className="num">{sent.toLocaleString('en-CA')} bytes sent</b></div>;
 }
 export function Modal({ label, onClose, children, cls = '', style }: { label: string; onClose: () => void; children: ReactNode; cls?: string; style?: CSSProperties }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { const prev = document.activeElement as HTMLElement | null; const el = ref.current?.querySelector<HTMLElement>('[autofocus],input,select,textarea,button,a[href]'); el?.focus(); return () => prev?.focus?.(); }, []);
+  const ref = useRef<HTMLDivElement>(null), prev = useRef(document.activeElement as HTMLElement | null);
+  useEffect(() => { const back = prev.current; if (!ref.current?.contains(document.activeElement)) { const el = ref.current?.querySelector<HTMLElement>('[autofocus],input,select,textarea,button,a[href]'); (el ?? ref.current)?.focus(); } return () => { if (back?.isConnected) back.focus(); }; }, []);
   const trap = (e: React.KeyboardEvent) => { if (e.key !== 'Tab') return; const f = [...ref.current!.querySelectorAll<HTMLElement>('input,select,textarea,button:not(:disabled),a[href],[tabindex="0"]')]; if (!f.length) return; const a = f[0], z = f[f.length - 1]; if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } };
-  return <div className="ov" onClick={onClose}><div ref={ref} className={'modal ' + cls} role="dialog" aria-modal="true" aria-label={label} onClick={e => e.stopPropagation()} onKeyDown={trap} style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16, maxHeight: 'calc(100vh - 120px)', overflow: 'auto', ...style }}>{children}</div></div>;
+  const esc = (e: React.KeyboardEvent) => { if (e.key === 'Escape' || (e.key === '.' && e.metaKey)) { e.preventDefault(); e.stopPropagation(); onClose(); } else trap(e); };
+  // A click outside closes only dialogs that hold nothing you typed or chose.
+  return <div className="ov" onMouseDown={e => { if (e.target === e.currentTarget && !ref.current?.querySelector('input,select,textarea')) onClose(); }}><div ref={ref} className={'modal ' + cls} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} onKeyDown={esc} style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16, maxHeight: 'calc(100vh - 120px)', overflow: 'auto', ...style }}>{children}</div></div>;
 }
 export const Steps = ({ items }: { items: ReactNode[] }) => <ol className="steps">{items.map((t, i) => <li key={i}><span className="sn num">{i + 1}</span><span>{t}</span></li>)}</ol>;
