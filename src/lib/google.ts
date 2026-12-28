@@ -1,0 +1,47 @@
+// "Continue with Google", with no server and no Google script on the page. The browser goes to Google, Google sends it
+// back with a signed ID token in the part of the address after "#" (which is never sent to any server), and the token
+// is verified here. Only the email address is asked for and only the email address is kept, on this device.
+// The token is thrown away. Google sign-in says who you are; the vault is still locked by the passkey.
+
+/** The OAuth client ID from Google Cloud. It is public by design; there is no secret. Empty = not set up yet. */
+export const CLIENT_ID: string = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+/** Google only sends people back to addresses registered with the client ID. */
+const ORIGINS = ['https://adarshsharma.ca'];
+export const googleReady = () => !!CLIENT_ID && (ORIGINS.includes(location.origin) || location.hostname === 'localhost');
+const REDIRECT = () => location.origin + import.meta.env.BASE_URL;
+const KEY = 'cc.google', CERTS = 'https://www.googleapis.com/oauth2/v3/certs';
+const rand = () => [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('');
+
+export function startGoogle(updates: boolean) {
+  const state = rand(), nonce = rand(); sessionStorage.setItem(KEY, JSON.stringify({ state, nonce, updates, at: Date.now() }));
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: REDIRECT(), response_type: 'id_token', scope: 'openid email', prompt: 'select_account', state, nonce }));
+}
+
+export type GoogleResult = { email: string; updates: boolean } | { error: string };
+const bytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const json = (s: string) => JSON.parse(new TextDecoder().decode(bytes(s)));
+interface Claims { iss: string; aud: string; exp: number; nonce?: string; email?: string; email_verified?: boolean }
+/** Check that Google signed this token, for this app, for this sign-in, and that it hasn't expired. Throws if not. */
+export async function verifyToken(token: string, want: { clientId: string; nonce: string; now?: number }, keys: (JsonWebKey & { kid?: string })[]): Promise<Claims> {
+  const [h, p, sig, more] = token.split('.'); if (!sig || more !== undefined) throw new Error('shape');
+  const head = json(h) as { alg?: string; kid?: string }, jwk = keys.find(k => k.kid === head.kid); if (head.alg !== 'RS256' || !jwk) throw new Error('key');
+  const key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: 'RS256', ext: true }, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
+  if (!await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, bytes(sig), new TextEncoder().encode(`${h}.${p}`))) throw new Error('signature');
+  const c = json(p) as Claims, now = (want.now ?? Date.now()) / 1000;
+  if (!['https://accounts.google.com', 'accounts.google.com'].includes(c.iss)) throw new Error('issuer');
+  if (c.aud !== want.clientId) throw new Error('audience'); if (!c.nonce || c.nonce !== want.nonce) throw new Error('nonce');
+  if (!(c.exp > now - 60)) throw new Error('expired'); if (!c.email || c.email_verified !== true) throw new Error('email');
+  return c;
+}
+
+/** If this page load is Google sending someone back, finish the sign-in. The address bar is cleaned either way. */
+export async function finishGoogle(): Promise<GoogleResult | null> {
+  const q = new URLSearchParams(location.hash.slice(1)), token = q.get('id_token'), err = q.get('error'); if (!token && !err) return null;
+  history.replaceState(null, '', location.pathname + location.search);
+  let saved: { state: string; nonce: string; updates: boolean; at: number } | null = null; try { saved = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch { /* unreadable */ } sessionStorage.removeItem(KEY);
+  if (!saved || q.get('state') !== saved.state || Date.now() - saved.at > 15 * 60e3) return { error: 'That Google sign-in didn’t start here, or it took too long. Nothing was saved. Try again.' };
+  if (err || !token) return { error: err === 'access_denied' ? 'Google sign-in was cancelled. Nothing was saved.' : 'Google couldn’t sign you in. Nothing was saved. Try again, or use a passkey or your email.' };
+  let keys; try { const r = await fetch(CERTS); if (!r.ok) throw 0; keys = (await r.json()).keys; } catch { return { error: 'Couldn’t reach Google to confirm the sign-in. Nothing was saved. Check your connection and try again.' }; }
+  try { const c = await verifyToken(token, { clientId: CLIENT_ID, nonce: saved.nonce }, keys); return { email: c.email!, updates: saved.updates }; }
+  catch (e) { console.error('Google sign-in rejected:', (e as Error).message); return { error: 'That sign-in couldn’t be confirmed as coming from Google. Nothing was saved. Try again.' }; }
+}

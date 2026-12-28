@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Lock, Check, TriangleAlert, KeyRound } from 'lucide-react';
 import { vault } from '../lib/vault';
 import { download } from '../lib/exporters';
+import { googleReady, startGoogle } from '../lib/google';
 export const Full = ({ children }: { children: ReactNode }) => <main className="full"><span className="wm" style={{ fontSize: 20 }}>ContraClear</span>{children}</main>;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export const auth = {
@@ -15,10 +16,12 @@ const Err = ({ children }: { children: ReactNode }) => <p className="pp" role="a
 const NOPK = 'Continue without a passkey: your vault is still encrypted, but it opens on this browser without a check, so anyone using this computer account could open it.';
 const pkMsg = (e: any) => e?.message === 'unsupported' ? `This device can’t make a passkey that can lock a vault. ${NOPK}` : e?.message === 'cancelled' ? 'The passkey wasn’t made. Nothing was saved. Try again, or continue without a passkey.' : 'This browser couldn’t save the vault. Allow site data for this page and try again.';
 
+/** Google's own logo, as its sign-in branding asks for. */
+const GoogleG = () => <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg>;
 /** onPasskey returns an error message to show, or nothing when it moved on. */
-export function Welcome({ hasVault, onDone, onPasskey, onBypass }: { onBypass?: () => void; hasVault: boolean; onDone: () => void; onPasskey: () => Promise<string | void> }) {
+export function Welcome({ googleErr = '', hasVault, onDone, onPasskey, onBypass }: { googleErr?: string; onBypass?: () => void; hasVault: boolean; onDone: () => void; onPasskey: () => Promise<string | void> }) {
   const [mode, setMode] = useState<'ready' | 'email' | 'gna' | 'ok'>('ready'); const [email, setEmail] = useState(''); const [bad, setBad] = useState(false); const [upd, setUpd] = useState(false);
-  const [err, setErr] = useState(''), [busy, setBusy] = useState(false); const [on, setOn] = useState(navigator.onLine);
+  const [err, setErr] = useState(googleErr), [busy, setBusy] = useState(false); const [on, setOn] = useState(navigator.onLine);
   useEffect(() => { const f = () => setOn(navigator.onLine); addEventListener('online', f); addEventListener('offline', f); return () => { removeEventListener('online', f); removeEventListener('offline', f); }; }, []);
   const pk = async () => { setBusy(true); setErr(''); setErr((await onPasskey()) || ''); setBusy(false); };
   const submit = (e: React.FormEvent) => { e.preventDefault(); if (!EMAIL.test(email.trim())) { setBad(true); return; } auth.set(email.trim(), upd); setMode('ok'); };
@@ -27,12 +30,13 @@ export function Welcome({ hasVault, onDone, onPasskey, onBypass }: { onBypass?: 
     <h1 className="big">See what your contracts ask of you, and when.</h1>
     <p className="pp">Your contracts never leave your device. We only keep your email.</p>
     {!on ? <><p className="pp"><b>You’re offline.</b> Google and email sign-in need a connection.{hasVault ? ' Your vault still opens with your passkey.' : ''}</p>{hasVault && <div className="acts">{pkBtn}</div>}</>
-      : mode === 'ready' ? <div className="acts" style={{ flexDirection: 'column' }}>{pkBtn}<button className="b" style={{ minHeight: 48, minWidth: 280 }} onClick={() => setMode('gna')}>Continue with Google</button><button className="lk" onClick={() => setMode('email')}>Use my email instead</button>{onBypass && <button className="lk" onClick={onBypass}>Skip sign-in (testing)</button>}</div>
+      : mode === 'ready' ? <div className="acts" style={{ flexDirection: 'column' }}>{pkBtn}<button className="b" style={{ minHeight: 48, minWidth: 280 }} disabled={busy} onClick={() => { if (!googleReady()) return setMode('gna'); setBusy(true); startGoogle(upd); }}><GoogleG />Continue with Google</button><button className="lk" onClick={() => setMode('email')}>Use my email instead</button>{onBypass && <button className="lk" onClick={onBypass}>Skip sign-in (testing)</button>}</div>
       : mode === 'gna' ? <><p className="pp" role="status"><b>Google sign-in isn’t set up on this copy of ContraClear yet.</b> Nothing was saved. A passkey or your email works the same way.</p><div className="acts" style={{ flexDirection: 'column' }}>{pkBtn}<button className="lk" onClick={() => setMode('email')}>Use my email instead</button></div></>
       : mode === 'email' ? <form onSubmit={submit} style={{ display: 'contents' }} noValidate><div className="fld"><label htmlFor="em">Email</label><input id="em" type="email" autoFocus autoComplete="email" placeholder="you@example.com" value={email} className={bad ? 'bad' : ''} aria-invalid={bad} aria-describedby={bad ? 'emerr' : undefined} onChange={e => { setEmail(e.target.value); setBad(false); }} />{bad && <span className="err" id="emerr" role="alert"><TriangleAlert size={16} aria-hidden />Enter a full email address, like you@example.com.</span>}</div><div className="acts" style={{ flexDirection: 'column' }}><button className="b pri" style={{ minHeight: 48, minWidth: 280 }}>Continue</button><button type="button" className="lk" onClick={() => setMode('ready')}>Use a passkey or Google instead</button></div></form>
       : <><p className="pp" role="status" style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}><Check size={18} aria-hidden />Signed in as {auth.email()}</p><p className="pp">{hasVault ? 'Next, open your vault with your passkey.' : 'First time here: set up your vault. Next time: straight to your contracts.'}</p><div className="acts"><button className="b pri" autoFocus onClick={onDone}>{hasVault ? 'Open my vault' : 'Set up your vault'}</button></div></>}
     {err && <Err>{err}</Err>}
     {(mode === 'email' || mode === 'ready') && <div><label className="cbx"><input type="checkbox" checked={upd} onChange={e => setUpd(e.target.checked)} /><span>Email me occasional updates about ContraClear and new tools from Adarsh Sharma. I can unsubscribe anytime.</span></label><p className="faint" style={{ margin: '8px 0 0', fontSize: 14 }}>Optional. ContraClear works exactly the same either way.</p></div>}
+    <a className="lk" style={{ display: 'inline-flex', alignItems: 'center' }} href={import.meta.env.BASE_URL + 'privacy/'}>Privacy policy</a>
   </Full>;
 }
 export function RecoveryKey({ rk, onDone }: { rk: string; onDone: () => void }) {

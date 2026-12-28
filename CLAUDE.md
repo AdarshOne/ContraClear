@@ -90,7 +90,7 @@ Run: `npm install`, `npm run dev` (open http://localhost:5173/contraclear/), `np
 
 **Built and working**
 - Flow 1 sign-in screen (email is stored on this device only; there is no server yet).
-- Sign-in: passkey (primary), Google (shows "not set up yet" until there is an OAuth client), or email. There is no passphrase.
+- Sign-in: passkey (primary), Google, or email. **Google** (`src/lib/google.ts`, tested in `google.test.ts`): a full-page redirect to Google for an ID token (`response_type=id_token`, scope `openid email`, state and nonce), no Google script, no server, no secret. On return the token's signature, audience, issuer, nonce, expiry and verified email are checked against Google's public keys, the address bar is cleaned and the token is thrown away; only the email is kept, on the device. The vault is still locked by the passkey. It needs a client ID (public) in `CLIENT_ID`; until then, and on any origin not in `ORIGINS`, the button says it isn't set up. Registered redirect address: `https://adarshsharma.ca/contraclear/` (plus `http://localhost:5173/contraclear/` for development). Privacy policy: `public/privacy/index.html`, served at `/contraclear/privacy/`, linked from the sign-in screen; keep it true when anything about data changes. There is no passphrase.
 - Flow 12 vault: locked by a passkey through the WebAuthn PRF extension (HKDF → AES-GCM key wrap), plus a one-time recovery key (PBKDF2). If a device can't make a PRF passkey, the user can continue with a device key (non-extractable, stored in IndexedDB): encrypted at rest but opens on that browser profile without a secret, and the screen says so. Unlock, cancelled/wrong passkey, recovery key → new passkey, old passphrase vaults open once with the recovery key, auto-lock countdown, lock button, export/import vault file locked with a one-time share code (merge or replace), delete everything, storage-blocked and corrupt states. AES-GCM + PBKDF2 in IndexedDB (`src/lib/vault.ts`).
 - Flow 2 Drop state: whole-window drop, choose files, device folder with checklist, paste text, and the error states (.doc, wrong type, too large, too many pages, password PDF, French, scan, damaged).
 - Flow 3 processing driven by real pipeline events, skip, cancel, batch queue with pause.
@@ -104,7 +104,8 @@ Run: `npm install`, `npm run dev` (open http://localhost:5173/contraclear/), `np
 - The design's Brightwell contract is available from Cmd/Ctrl+K as "Open the sample contract". It carries both checks, so it shows conflicts.
 
 **Not built yet (each shows an honest "not in this version" state, never a dead control)**
-- Google sign-in, Drive picker, Google Calendar, Sheets, handover pack (need an OAuth client and Google verification).
+- Drive picker, Google Calendar, Sheets, handover pack (need more Google scopes and Google verification).
+- Sending the "email me updates" choice anywhere: it's only saved on the device, because there is no server.
 - Email sign-in link and the server-side email record (needs a small backend).
 - Cloud AI with your own key: removed on purpose (no Claude or other provider APIs). The menu option says it isn't in this version. An earlier implementation is in git history (commit 6ce923f).
 - A downloadable on-device language model (WebLLM). The current on-device engine is classical ML instead.

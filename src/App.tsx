@@ -18,6 +18,9 @@ import { SiteChrome } from './ui/SiteChrome';
 import { slimDb } from './lib/slim';
 import { anchorContract } from './lib/versions';
 import { AnchorStore } from './anchor';
+import { finishGoogle } from './lib/google';
+// Read once per page load: is this Google sending someone back?
+const fromGoogle = finishGoogle();
 // Testing mode: skip sign-in and show only the extraction views. Offered when running locally, or with ?dev in the URL.
 const DEV_OK = import.meta.env.DEV || new URLSearchParams(location.search).has('dev') || localStorage.getItem('cc.dev') === '1';
 
@@ -33,7 +36,7 @@ export function App() {
   const [jobs, setJobs] = useState<Job[]>([]); const [paused, setPaused] = useState(false); const pausedRef = useRef(false); pausedRef.current = paused; const skip = useRef(false); const abort = useRef<AbortController | null>(null), ocrAbort = useRef<AbortController | null>(null); const raws = useRef<Record<string, RawPage[]>>({});
   const [over, setOver] = useState(false); const [del, setDel] = useState(false); const [count, setCount] = useState(0); const [saveErr, setSaveErr] = useState(false); const last = useRef(Date.now());
 
-  const [focus, setFocus] = useState(false);
+  const [focus, setFocus] = useState(false), [googleErr, setGoogleErr] = useState('');
   // Clause anchors live in their own store, encrypted with the vault's key; open while the vault is open.
   const anchors = useRef<AnchorStore | null>(null);
   // Original files, kept in memory only for this session so Preview can show them. Never saved.
@@ -43,7 +46,7 @@ export function App() {
   const undoRemove = () => { if (!removed) return; const { c, at } = removed; setDb(d => { const l = [...d.contracts]; l.splice(at, 0, c); return { ...d, contracts: l }; }); setActive(c.id); setRemoved(null); setScreen('ws'); };
   const bypass = async () => { localStorage.setItem('cc.dev', '1'); vault.useDb('contraclear-dev'); try { if ((await vault.status()) === 'none') await vault.create('Testing', true); else await vault.unlock(); setFocus(true); await enter(); } catch { setPhase('corrupt'); } };
   const exitDev = () => { localStorage.removeItem('cc.dev'); vault.lock(); location.reload(); };
-  useEffect(() => { (async () => { if (!vault.supported()) return setPhase('unsupported'); if (localStorage.getItem('cc.dev') === '1') return bypass(); const st = await vault.status(); if (st === 'blocked') return setPhase('blocked'); setHasVault(st === 'locked'); setPhase(!auth.email() ? 'welcome' : st === 'none' ? 'setup' : 'locked'); })(); }, []);
+  useEffect(() => { (async () => { if (!vault.supported()) return setPhase('unsupported'); if (localStorage.getItem('cc.dev') === '1') return bypass(); const st = await vault.status(); if (st === 'blocked') return setPhase('blocked'); setHasVault(st === 'locked'); const g = await fromGoogle; if (g && 'email' in g) auth.set(g.email, g.updates); else if (g) setGoogleErr(g.error); setPhase(!auth.email() || (g && 'error' in g) ? 'welcome' : st === 'none' ? 'setup' : 'locked'); })(); }, []);
   const enter = async () => { try { const d = await vault.load<Db>(); const x = d ? { ...emptyDb(), ...d, settings: { ...emptyDb().settings, ...d.settings } } : emptyDb(); setDbRaw(x); setActive(x.contracts[0]?.id || ''); setScreen(x.contracts.length ? 'ws' : 'drop'); setWsKey(k => ({ n: k.n + 1, home: x.contracts.length > 0 })); setJobs([]); last.current = Date.now(); setHasVault(true); setPhase('app'); anchors.current?.close(); anchors.current = await AnchorStore.open().catch(e => { console.error(e); return null; }); } catch { setPhase('corrupt'); } };
   // Save into the vault after every change.
   useEffect(() => { if (phase !== 'app') return; const t = setTimeout(() => vault.save(slimDb(db)).then(() => setSaveErr(false), () => setSaveErr(true)), 250); return () => clearTimeout(t); }, [db, phase]);
@@ -98,7 +101,7 @@ export function App() {
     if (phase === 'corrupt') return <Notice title="This vault can’t be read." body="Its data on this device is damaged. You can start a new vault, then import a vault file if you exported one."><button className="b pri" onClick={async () => { await vault.destroy(); setHasVault(false); setPhase('setup'); }}>Start a new vault</button></Notice>;
     if (phase === 'deleted') return <Notice title="Everything is deleted." body="Your vault and email record are gone."><button className="b pri" autoFocus onClick={() => setPhase('welcome')}>Start again</button></Notice>;
     if (phase === 'signedout') return <Notice title="You’ve been signed out." body="Your vault is safe and still locked on this device."><button className="b pri" autoFocus onClick={() => setPhase('welcome')}>Sign in again</button></Notice>;
-    if (phase === 'welcome') return <Welcome onBypass={DEV_OK ? bypass : undefined} hasVault={hasVault} onDone={() => setPhase(hasVault ? 'locked' : 'setup')} onPasskey={async () => { if (!hasVault) return setPhase('setup'); try { await vault.unlock(); await enter(); } catch (e: any) { if (e.message === 'legacy') return setPhase('locked'); if (e.message === 'corrupt') return setPhase('corrupt'); return e.message === 'wrong' ? 'That passkey didn’t open this vault. Use the passkey you made for ContraClear.' : 'The passkey check was cancelled. Nothing changed.'; } }} />;
+    if (phase === 'welcome') return <Welcome googleErr={googleErr} onBypass={DEV_OK ? bypass : undefined} hasVault={hasVault} onDone={() => setPhase(hasVault ? 'locked' : 'setup')} onPasskey={async () => { if (!hasVault) return setPhase('setup'); try { await vault.unlock(); await enter(); } catch (e: any) { if (e.message === 'legacy') return setPhase('locked'); if (e.message === 'corrupt') return setPhase('corrupt'); return e.message === 'wrong' ? 'That passkey didn’t open this vault. Use the passkey you made for ContraClear.' : 'The passkey check was cancelled. Nothing changed.'; } }} />;
     if (phase === 'setup') return <Setup onReady={enter} />;
     if (phase === 'locked') return <Locked onOpen={enter} onCorrupt={() => setPhase('corrupt')} />;
     return null;
