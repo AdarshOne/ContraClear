@@ -110,6 +110,7 @@ export function triggersOf(it: Item, clause: string, type: CType, who: string): 
   // On a schedule: recurring payments or duties with no clock of their own.
   if (!w) {
   const every = s.match(/\b(annually|every year|each year|yearly|monthly|every month|each month|quarterly|every quarter)\b(?![’']s)/i);
+    if (it.every) { out.push({ kind: 'repeats', if: it.every, then: cap(tidy(q.match(/\b(?:shall|must|will|agrees? to)\s+([^.;]+)/i)?.[1] || it.sentence)), who, win: it.every, phrase: '', next: it.iso && it.recur ? isoOf(nextOccurrence(it.iso, it.recur, today())) : undefined }); return out; }
     if (every || it.recur) {
       const y = /year|annual/i.test(every?.[0] || it.recur || ''), qtr = /quarter/i.test(every?.[0] || '');
       const act = (q.match(/\b(?:shall|must|will|agrees? to)\s+([^.;]+)/i)?.[1] || it.sentence).replace(/\b(annually|every year|each year|yearly|monthly|every month|each month)\b/i, '');

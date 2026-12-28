@@ -1,11 +1,11 @@
-import type { Contract, Item } from './types';
+import type { Contract, Item, Recur } from './types';
 import { eff, isNeed, COL } from './types';
 import { addDays, fromIso, iso, nextOccurrence, today } from './dates';
 import { toClauses, trigDue } from './clauses';
 export function download(name: string, data: BlobPart, type: string) { const u = URL.createObjectURL(new Blob([data], { type })); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
 export const valueOf = (c: Contract, it: Item) => c.conf[it.id]?.v ?? it.value;
 export const statusOf = (c: Contract, it: Item) => c.dis[it.id] ? 'Dismissed' : c.conf[it.id] ? (c.conf[it.id].how === 'edited' ? 'Edited by you' : 'Confirmed by you') : COL[eff(it)][2];
-export interface CalEvent { uid: string; title: string; date: string; recur?: 'monthly' | 'yearly'; line: string; desc: string }
+export interface CalEvent { uid: string; title: string; date: string; recur?: Recur; /** Falls on the last day of the month. */ last?: boolean; line: string; desc: string }
 /** Only reviewed, undismissed items with a real date can become events. */
 export function calEvents(cs: Contract[]): CalEvent[] {
   const now = today(), out: CalEvent[] = [];
@@ -13,8 +13,8 @@ export function calEvents(cs: Contract[]): CalEvent[] {
     const on = c.edits?.[it.id]?.iso || it.iso; // a date the user corrected wins
     if (!it.cal || !on || c.dis[it.id] || isNeed(c, it.id)) continue;
     const d = nextOccurrence(on, it.recur, now), v = valueOf(c, it);
-    const title = it.fact?.every ? it.sentence.replace(/\.$/, '') : it.kind === 'money' ? `Pay: ${c.cp}, ${v}` : /renew|notice/i.test(it.sentence) ? `Cancel by: ${c.cp}, ${c.name}` : `${/runs until|ends/i.test(it.sentence) ? 'Ends' : 'Due'}: ${c.cp}, ${c.name}`;
-    out.push({ uid: `${c.id}-${it.id}@contraclear`, title, date: iso(d), recur: it.recur, line: it.sentence,
+    const title = it.fact?.every ? it.sentence.replace(/\.$/, '') : it.kind === 'money' ? `Pay: ${c.cp}, ${it.fact?.paid ? `instalment of the ${v} total` : v}` : /renew|notice/i.test(it.sentence) ? `Cancel by: ${c.cp}, ${c.name}` : `${/runs until|ends/i.test(it.sentence) ? 'Ends' : 'Due'}: ${c.cp}, ${c.name}`;
+    out.push({ uid: `${c.id}-${it.id}@contraclear`, title, date: iso(d), recur: it.recur, last: (it.recur === 'monthly' || it.recur === 'quarterly') && on.endsWith('-31'), line: it.sentence,
       desc: [it.sentence, `“${it.quote}” ${it.ref}`, it.formula ? 'How: ' + it.formula.join('; ') : '', `Contract: ${c.name}`, 'Not legal advice. Check the clause before you act.'].filter(Boolean).join('\n') });
   }
   // Triggers the user marked as happened: their due date (or the end of a survival period).
@@ -32,7 +32,7 @@ export function toIcs(evs: CalEvent[], rem: string): string {
   for (const e of evs) {
     const d = e.date.replace(/-/g, ''), end = iso(addDays(fromIso(e.date), 1)).replace(/-/g, '');
     L.push('BEGIN:VEVENT', `UID:${e.uid}`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${end}`, fold(`SUMMARY:${esc(e.title)}`), fold(`DESCRIPTION:${esc(e.desc)}`));
-    if (e.recur) L.push(`RRULE:FREQ=${e.recur === 'monthly' ? 'MONTHLY' : 'YEARLY'}`);
+    if (e.recur) L.push(`RRULE:FREQ=${({ monthly: 'MONTHLY', quarterly: 'MONTHLY;INTERVAL=3', semiannual: 'MONTHLY;INTERVAL=6', yearly: 'YEARLY' })[e.recur]}${e.last ? ';BYMONTHDAY=-1' : ''}`);
     for (const n of REM[rem] || [14, 2]) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(e.title)}`, `TRIGGER:-P${n}D`, 'END:VALARM');
     L.push('END:VEVENT');
   }

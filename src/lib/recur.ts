@@ -1,6 +1,7 @@
 // Repeating duties: "renew its insurance every year", "deliver quarterly reports", "service the unit every six (6) months".
 // Reads how often from the wording, and a date only when the clause states one. Nothing is guessed: when the start
 // isn't stated the duty has a frequency and no date.
+import type { Recur } from './types';
 import { MD_RE, D, fmt, iso, monthIndex, nextOccurrence, parseDate } from './dates';
 
 const N: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, nine: 9, ten: 10, twelve: 12, eighteen: 18, twenty: 20, thirty: 30, sixty: 60, ninety: 90 };
@@ -70,19 +71,85 @@ export function dutyIn(raw: string, list = ''): Duty | null {
 }
 
 const ORD: Record<string, number> = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, tenth: 10, fifteenth: 15, twentieth: 20 };
+export const RECUR: Record<string, Recur> = { 'Every month': 'monthly', 'Every quarter': 'quarterly', 'Every 6 months': 'semiannual', 'Twice a year': 'semiannual', 'Every year': 'yearly' };
+/** "January 1, April 1, July 1 and October 1": two or four month-and-day dates, evenly spread over the year. */
+export function dayList(s: string): { label: string; month: number; day: number } | null {
+  const l = [...s.matchAll(new RegExp(MD_RE.source, 'gi'))].map(m => ({ m: monthIndex(m[1]), d: +m[2] })).sort((a, b) => a.m - b.m); if (l.length !== 2 && l.length !== 4) return null;
+  const step = 12 / l.length; return l.every((x, i) => x.d === l[0].d && x.d <= 28 && x.m === l[0].m + i * step) ? { label: l.length === 4 ? 'Every quarter' : 'Twice a year', month: l[0].m, day: l[0].d } : null;
+}
 /** The next date it falls due, only when the clause states one (or it runs on the anniversary of a stated start). */
-export function dutyDate(s: string, l: string, now: Date, start: Date | null): { iso: string; recur: 'monthly' | 'yearly'; how: string } | null {
+export function dutyDate(s: string, l: string, now: Date, start: Date | null): { iso: string; next: Date; recur: Recur; how: string } | null {
+  const r = RECUR[l]; if (!r) return null; const at = (d: Date, how: string) => { const next = nextOccurrence(iso(d), r, now); return { iso: iso(next), next, recur: r, how }; };
+  // "The last day of each month" keeps a 31st as its anchor, so it lands on the 30th or 28th in shorter months.
+  const last = l === 'Every month' ? /\blast\s+(?:calendar\s+)?day\s+of\s+(?:each|every|the)\s+(?:calendar\s+)?month\b/i.test(s) : l === 'Every quarter' && /\blast\s+day\s+of\s+(?:each|every)\s+calendar\s+quarter\b/i.test(s);
+  if (last) { const a = iso(D(2000, l === 'Every month' ? 0 : 2, 31)); return { iso: a, next: nextOccurrence(a, r, now), recur: r, how: `The last day of each ${l === 'Every month' ? 'month' : 'calendar quarter'}` }; }
+  const from = /\b(?:starting|beginning|commencing)\b/i.test(s) ? parseDate(s) : null; if (from && from.getDate() <= 28) return at(from, `Starts ${fmt(from)}, then ${l.toLowerCase()}`);
+  const dl = dayList(s); if (dl && dl.label === l) return at(D(2000, dl.month, dl.day), `The dates named in the clause`);
   if (l === 'Every month') {
     const m = s.match(/\b(?:(\d{1,2})(?:st|nd|rd|th)|(first|second|third|fourth|fifth|sixth|seventh|tenth|fifteenth|twentieth))\)?(?:\s+\((\d{1,2})(?:st|nd|rd|th)?\))?\s+(?:(?:calendar\s+)?day\s+)?of\s+(?:each|every|the)\b/i), day = m ? +(m[1] ?? m[3] ?? ORD[m[2].toLowerCase()]) : 0;
-    if (day >= 1 && day <= 28) return { iso: iso(nextOccurrence(iso(D(2000, 0, day)), 'monthly', now)), recur: 'monthly', how: `Day ${day} of each month` };
+    if (day >= 1 && day <= 28) return at(D(2000, 0, day), day === 1 ? 'The 1st of each month' : `Day ${day} of each month`);
   }
+  // "Each quarter" alone could be the calendar's or the contract's, so only a calendar quarter gets a date.
+  if (l === 'Every quarter' && /\b(?:first|1st)\s+day\s+of\s+(?:each|every)\s+calendar\s+quarter\b/i.test(s)) return at(D(2000, 0, 1), 'The 1st day of each calendar quarter');
   if (l === 'Every year') {
-    const md = s.match(MD_RE); if (md) return { iso: iso(nextOccurrence(iso(D(2000, monthIndex(md[1]), +md[2])), 'yearly', now)), recur: 'yearly', how: `${cap(md[1].toLowerCase())} ${+md[2]} each year` };
-    if (/\banniversary\b/i.test(s) && start) { const first = D(start.getFullYear() + 1, start.getMonth(), start.getDate()); return { iso: iso(nextOccurrence(iso(first), 'yearly', now)), recur: 'yearly', how: `The anniversary of ${fmt(start)}` }; }
+    const md = s.match(MD_RE); if (md) return at(D(2000, monthIndex(md[1]), +md[2]), `${cap(md[1].toLowerCase())} ${+md[2]} each year`);
+    if (/\banniversary\b/i.test(s) && start) return at(D(start.getFullYear() + 1, start.getMonth(), start.getDate()), `The anniversary of ${fmt(start)}`);
   }
-  const from = /\b(?:starting|beginning|commencing)\b/i.test(s) ? parseDate(s) : null;
-  if (from && (l === 'Every month' || l === 'Every year') && from.getDate() <= 28) { const r = l === 'Every month' ? 'monthly' as const : 'yearly' as const; return { iso: iso(nextOccurrence(iso(from), r, now)), recur: r, how: `Starts ${fmt(from)}, then ${l.toLowerCase()}` }; }
   return null;
+}
+
+/** 'Every month' → 'monthly', and so on; anything else keeps its label. */
+export const freqKey = (l?: string) => !l ? 'once' : l === 'Every month' ? 'monthly' : l === 'Every quarter' ? 'quarterly' : l === 'Every year' ? 'yearly' : l;
+/** How many times a year a label happens, for yearly totals. */
+export function timesAYear(l?: string): number { if (!l) return 0; if (l === 'Twice a year') return 2; const t = l.match(/^(\d+) times a (\w+)/), m = l.match(/^Every (?:(\d+) )?(day|week|month|quarter|year)/), Y: Record<string, number> = { day: 365, week: 52, month: 12, quarter: 4, year: 1 }; return t ? +t[1] * Y[t[2]] : m ? Y[m[2]] / +(m[1] ?? 1) : 0; }
+const DELAY = /^\s+(?:of\s+(?:delay|late|default|non-?payment)|(?:it|the\s+\w+)\s+is\s+(?:late|overdue))/i;
+/** "$150 per hour", "$500 for each month of delay": a rate, with no schedule of its own. */
+export function rateOf(after: string): string | undefined {
+  const m = after.match(/^\)?(?:\s+(?:CAD|USD|dollars))?\s*(?:\b(?:per|an?)\s+|\/\s?)(hour|day|unit|user|seat|person|kilomet(?:re|er)|mile|square (?:foot|metre))\b/i), d = after.match(/^\)?\s+(?:for\s+)?(?:per|each|every)\s+(day|week|month)\s+of\s+(delay|default|non-?payment)/i);
+  return d ? `${d[1]} of ${d[2]}`.toLowerCase() : m?.[1].toLowerCase();
+}
+export interface Pay { /** What the amount covers. */ base?: string; /** How it's split up, when that differs. */ paid?: string }
+/**
+ * What an amount covers and how it's paid. "An annual fee of $12,000 payable in monthly instalments" is $12,000 a
+ * year split monthly, not $12,000 a month; "quarterly instalments of $3,000" is $3,000 a quarter.
+ */
+export function amountEvery(s: string, at: number, len: number): Pay {
+  const C: { l: string; a: number; z: number; way: 0 | 1 | 2 }[] = [], end = at + len, days = dayList(s);
+  const put = (l: string, a: number, n: number) => { const z = a + n; if (C.some(c => a < c.z && c.a < z)) return;
+    const pre = s.slice(Math.max(0, a - 40), a), post = s.slice(z);
+    if (DELAY.test(post)) return; // "for each month of delay" is a penalty, not a schedule
+    // "quarterly instalments of $3,000" names this very amount; "$12,000 … in monthly instalments" splits it.
+    const split = /^\s+(?:equal\s+)?(?:instal|payments?\b)/i.test(post) && !(z <= at && /^\s+(?:equal\s+)?\w+\s+(?:each\s+)?(?:of|in the amount of)\b/i.test(post));
+    C.push({ l, a, z, way: split ? 2 : /\b(?:payable|paid|billed|invoiced|collected|day of)\s+(?:in\s+)?$/i.test(pre) ? 1 : 0 }); };
+  for (const m of s.matchAll(new RegExp(String.raw`\b(once|twice)\s+(?:a|per|each|every)\s+${KINDS}(week|month|quarter|year)\b`, 'gi'))) put(/twice/i.test(m[1]) ? `Twice a ${m[2].toLowerCase()}` : label(1, m[2]), m.index, m[0].length);
+  for (const m of s.matchAll(new RegExp(String.raw`(?:\b(per|an?|each|every)\s+|\/\s?)(other\s+)?(${NUM}\s+)?${KINDS}(weeks?|months?|quarters?|years?|annum)\b`, 'gi'))) {
+    if (/^an?$/i.test(m[1] ?? '') && s.slice(end, m.index).trim()) continue; // "a year" counts only right after the amount
+    if (days && /year/i.test(m[4])) continue;
+    put(label(m[2] ? 2 : toNum(m[3]), /annum/i.test(m[4]) ? 'year' : m[4]), m.index, m[0].length); }
+  for (const [re, l] of ADV) if (l !== 'Every day') for (const m of s.matchAll(new RegExp(String.raw`\b(?:${re.source})\b`, 'gi'))) put(l, m.index, m[0].length);
+  const far = (c: { a: number; z: number }) => c.a >= end ? c.a - end : at - c.z, by = (l: typeof C) => l.sort((x, y) => far(x) - far(y))[0];
+  const base = (by(C.filter(c => c.way === 0)) ?? (days ? undefined : by(C.filter(c => c.way === 1))))?.l ?? (days?.label);
+  const paid = days && days.label !== base ? days.label : C.filter(c => c.way > 0 && c.l !== base).sort((x, y) => y.way - x.way)[0]?.l;
+  return { base, paid };
+}
+/** The same question answered word by word, for the second reading. */
+export function amountByWords(q: string): Pay {
+  const t = q.toLowerCase().replace(/(\d),(?=\d{3})/g, '$1').replace(/\$\s+/g, '$').split(/[^a-z0-9$.%]+/).map(x => x.replace(/\.+$/, '')).filter(Boolean), at = t.findIndex(x => /^\$\d/.test(x)); if (at < 0) return {};
+  if (t.slice(at + 1, at + 4).some(x => ['hour', 'day', 'unit', 'user', 'seat', 'person', 'mile', 'kilometre', 'kilometer'].includes(x))) return {};
+  const units = ['week', 'month', 'quarter', 'year', 'annum'], A: Record<string, string> = { annual: 'year', annually: 'year', yearly: 'year', quarterly: 'quarter', monthly: 'month', weekly: 'week', semiannual: 'half', semiannually: 'half', biannual: 'half', biannually: 'half', biweekly: 'fort', fortnightly: 'fort' };
+  const months = t.map((x, i) => monthIndex(x) >= 0 && /^\d{1,2}(?:st|nd|rd|th)?$/.test(t[i + 1] ?? '') && !/^\d{4}$/.test(t[i + 2] ?? '') ? monthIndex(x) : -1).filter(x => x >= 0), listed = months.length === 4 ? 'Every quarter' : months.length === 2 ? 'Twice a year' : '';
+  const out: { l: string; i: number; way: number }[] = [];
+  t.forEach((w, i) => {
+    let l = ''; const pre = ['semi', 'bi', 'half'].includes(t[i - 1]);
+    if (A[w]) l = A[w] === 'half' || (A[w] === 'year' && pre) ? 'Twice a year' : A[w] === 'fort' || (A[w] === 'week' && pre) ? 'Every 2 weeks' : A[w] === 'month' && pre ? 'Every 2 months' : `Every ${A[w]}`;
+    else { const u = w === 'annum' ? 'year' : w.replace(/s$/, ''); if (!units.includes(w === 'annum' ? w : u) || (listed && u === 'year')) return; let n = 1, on = i - 1 === at, tw = false;
+      for (let j = i - 1; j >= Math.max(0, i - 6) && !on; j--) { const x = t[j]; if (units.includes(x.replace(/s$/, ''))) break; if (/^\d+$/.test(x)) n = +x; else if (n === 1 && x in N) n = N[x]; else if (x === 'other') n = 2; if (['per', 'each', 'every'].includes(x) || (['a', 'an'].includes(x) && j - 1 === at) || x === 'twice') { on = true; tw = x === 'twice' || t[j - 1] === 'twice'; } }
+      if (!on || (t[i + 1] === 'of' && ['delay', 'default', 'late', 'nonpayment', 'non'].includes(t[i + 2]))) return; l = tw ? `Twice a ${u}` : label(n, u); }
+    const next = t.slice(i + 1, i + 3).findIndex(x => /^(?:instal|payments?$)/.test(x)), split = next >= 0 && !(at > i && t.slice(i + 1, at).includes('of'));
+    out.push({ l, i, way: split ? 2 : t.slice(Math.max(0, i - 3), i).some(x => ['payable', 'paid', 'billed', 'invoiced', 'collected', 'day'].includes(x)) ? 1 : 0 });
+  });
+  const near = (o: typeof out) => o.sort((a, b) => Math.abs(a.i - at) - Math.abs(b.i - at))[0], base = (near(out.filter(o => o.way === 0)) ?? (listed ? undefined : near(out.filter(o => o.way === 1))))?.l ?? (listed || undefined);
+  return { base, paid: listed && listed !== base ? listed : out.filter(o => o.way > 0 && o.l !== base).sort((a, b) => b.way - a.way)[0]?.l };
 }
 
 /** The second reading: walks the words instead of matching phrases, and returns every frequency it finds. */

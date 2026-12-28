@@ -3,6 +3,7 @@ import type { Contract, Item, K } from './types';
 import { eff, isNeed } from './types';
 import { daysBetween, fmtShort, iso, occurrences, today } from './dates';
 import { valueOf } from './exporters';
+import { timesAYear } from './recur';
 export const money = (n: number) => '$' + Math.round(n).toLocaleString('en-CA');
 const amtOf = (c: Contract, it: Item) => { const m = valueOf(c, it).match(/\$\s?(\d[\d,]*(?:\.\d+)?)/); return m ? +m[1].replace(/,/g, '') : it.amt || 0; };
 const live = (c: Contract) => c.items.filter(i => !c.dis[i.id]);
@@ -35,7 +36,9 @@ export function status(c: Contract): { k: K; label: string; next: string } {
   const need = c.items.filter(i => isNeed(c, i.id)), r = need.filter(i => eff(i) === 'r').length, e = events([c], 400)[0];
   return { k: r ? 'r' : need.length ? 'y' : 'g', label: r ? `${r} couldn’t verify` : need.length ? `${need.length} to check` : c.items.length ? 'All confirmed' : 'Nothing found', next: e ? `${fmtShort(new Date(e.iso + 'T12:00'))} · ${e.it.kind === 'money' ? money(e.amt) : dateLabel(e.it)}` : 'No dated items' };
 }
-export const perYear = (c: Contract) => live(c).reduce((n, it) => n + (it.kind === 'money' && it.recur ? amtOf(c, it) * (it.recur === 'monthly' ? 12 : 1) : 0), 0);
+/** An annual fee split into instalments counts once a year, not once per instalment. */
+const perYearOf = (it: Item) => { const f = it.fact?.freq; return f ? timesAYear(({ monthly: 'Every month', quarterly: 'Every quarter', yearly: 'Every year' } as Record<string, string>)[f] ?? f) : it.recur === 'monthly' ? 12 : it.recur ? 1 : 0; };
+export const perYear = (c: Contract) => live(c).reduce((n, it) => n + (it.kind === 'money' ? amtOf(c, it) * perYearOf(it) : 0), 0);
 export function portfolio(cs: Contract[]) {
   const due = (n: number) => { const ev = events(cs, n), m = ev.filter(e => e.it.kind === 'money'), cb = ev.filter(e => dateLabel(e.it) === 'Cancel by'); return { total: money(m.reduce((s, e) => s + e.amt, 0)), sub: `${m.length} ${m.length === 1 ? 'payment' : 'payments'}, ${cb.length} cancel-by` }; };
   const renew = events(cs, 150).filter(e => dateLabel(e.it) === 'Cancel by');

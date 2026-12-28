@@ -2,7 +2,7 @@
 // It never guesses. If it can't work something out, the item is "Couldn't verify".
 import type { Item, NotFound, Page } from './types';
 import { DATE_RE, MD_RE, D, addDays, businessOnOrBefore, dow, fmt, iso, monthIndex, nextOccurrence, parseDate, today } from './dates';
-import { dutyDate, dutyIn, everyIn } from './recur';
+import { amountEvery, rateOf, dutyDate, dutyIn, everyIn, freqKey } from './recur';
 
 export interface RawPage { n: number; file: string; h: string; paras: string[]; /** OCR confidence 0–1, scanned pages only */ quality?: number }
 export interface RulesResult { pages: Page[]; items: Item[]; nf: NotFound[]; cp: string; type: string; year: string }
@@ -27,10 +27,34 @@ export function runRules(raw: RawPage[], prov: string, lines = false): RulesResu
     id++; items.push({ id, k: 'o', cal: 0, quote, ref: loc(p.n, sec), qid: 'q' + id, page: p.n, ...f });
   };
   const repeat = (p: RawPage, sec: string, s: string, d: NonNullable<ReturnType<typeof dutyIn>>) => {
-    const on = dutyDate(s, d.label, now, termStart), next = on ? fmt(new Date(on.iso + 'T12:00')) : '';
+    const on = dutyDate(s, d.label, now, termStart), next = on ? fmt(on.next) : '';
     add(p, sec, s.replace(/[.;]\s*(?:and|or)?$/, ''), { kind: 'duty', sentence: d.title, value: d.label, who: d.stated ? d.who : 'Not stated in this clause', every: d.label, recur: on?.recur, iso: on?.iso, cal: on ? 1 : 0,
       due: on ? `${next}, then ${d.label.toLowerCase()}` : `${d.label}, start date not stated`, rules: d.label, formula: on ? [`${on.how} (${loc(p.n, sec)})`, `Today is ${fmt(now)}`, `Next one = ${next}`] : undefined, fact: { cls: d.pay ? 'payment' : 'duty', every: d.label, dated: !!on } });
   };
+  const FREQ: Record<string, string> = { 'Every week': 'weekly', 'Every month': 'monthly', 'Every quarter': 'quarterly', 'Every year': 'yearly' };
+  /** One amount: what it covers, how it's split up, and when it's next due if the clause says. */
+  const pay = (p: RawPage, sec: string, s: string, who: string, from = '') => {
+    const am = s.match(/\$\s?(\d[\d,]*(?:\.\d{2})?)/)!, amt = +am[1].replace(/,/g, '');
+    const pm = s.match(/\b((?:The\s+)?[A-Z][A-Za-z]+)\s+(?:shall|must|will|agrees?\s+to)\s+(?:re)?(?:pay|remit)\s+(?:to\s+)?((?:the\s+)?[A-Z][A-Za-z]+)?/), payer = pm ? pm[1].replace(/^The\s+/, '') : from, payee = pm?.[2];
+    // "$500 per month and $3,000 per quarter" is two payments.
+    const two = [...s.matchAll(/\$\s?\d[\d,]*(?:\.\d{2})?/g)].find(m => m.index! > am.index! && m[0] !== am[0]), cut = two ? s.lastIndexOf(' and ', two.index!) : -1;
+    if (cut > am.index!) { const head = s.slice(0, cut), tail = s.slice(cut + 5), t = tail.match(/\$\s?\d[\d,]*(?:\.\d{2})?/)!;
+      if (amountEvery(head, am.index!, am[0].length).base && amountEvery(tail, t.index!, t[0].length).base) { pay(p, sec, head, who, payer); pay(p, sec, tail, who, payer); return; } }
+    const what = /late fee/i.test(s) ? 'late fee' : /insurance/i.test(s) ? 'insurance cover' : /\brent\b/i.test(s) ? 'rent' : /hosting|\bhost\b/i.test(s) ? 'hosting' : /\blicen[cs]e\b/i.test(s) ? 'licence fee' : /lease/i.test(s) ? 'lease charge' : /retainer/i.test(s) ? 'retainer' : /deposit/i.test(s) ? 'deposit' : 'amount';
+    const isFee = what === 'late fee' || what === 'insurance cover', rate = rateOf(s.slice(am.index! + am[0].length)), { base, paid } = isFee || rate ? { base: undefined, paid: undefined } : amountEvery(s, am.index!, am[0].length), step = paid ?? base;
+    const on = step ? dutyDate(s, step, now, termStart) : null, once = !step && !rate ? parseDate(s) : null, anchor = on ? on.next : once;
+    const each = (base ? ' ' + (base.startsWith('Every') ? base.toLowerCase() : base.toLowerCase()) : '') + (rate ? ` per ${rate}` : ''), split = paid ? `, split into ${FREQ[paid] ? FREQ[paid] + ' payments' : 'payments ' + paid.toLowerCase()}` : '', then = step ? FREQ[step] ?? step.toLowerCase() : '';
+    add(p, sec, s.replace(/[.;]$/, ''), {
+      fact: { cls: what === 'insurance cover' ? 'insurance' : what === 'late fee' ? 'late' : 'payment', amt, freq: freqKey(base), ...(paid ? { paid } : {}) },
+      kind: 'money', amt: isFee ? undefined : amt, every: isFee ? undefined : step, recur: isFee ? undefined : on?.recur, iso: !isFee && anchor ? on?.iso ?? iso(anchor) : undefined, cal: !isFee && anchor ? 1 : 0,
+      sentence: what === 'insurance cover' ? `${who || 'A party'} must carry ${money(amt)} of insurance.` : payer ? `${payer} pays ${money(amt)}${each}${split}${what !== 'amount' ? ` (${what})` : ''}.` : `${money(amt)}${each}${split}${what !== 'amount' ? ` for the ${what}` : ''}. The clause doesn’t say who pays.`,
+      value: money(amt) + (rate ? ` per ${rate}` : ''), who: payer ? `${payer} pays${payee ? ' ' + payee.replace(/^the\s+/i, '') : ''}` : 'Not stated in this clause', rules: money(amt),
+      due: isFee ? 'When it applies' : anchor ? fmt(anchor) + (then ? `, then ${then}` : '') : step ? `${then[0].toUpperCase() + then.slice(1)}, day not stated` : rate ? 'As it’s used' : 'Date not stated',
+      formula: on ? [`${on.how} (${loc(p.n, sec)})`, `Today is ${fmt(now)}`, `Next one = ${fmt(anchor!)}, a ${dow(anchor!)}`] : undefined,
+    });
+  };
+  // The start date is needed for anniversaries, and may be written after the clauses that use it.
+  for (const p of raw) for (const para of p.paras) if (!termStart) { const m = /(?:begins?|commences?|starts?|effective)\b[^.]{0,60}?\b(?:ends?|expires?|until|through|terminates?)\s+(?:on\s+)?/i.test(para), d = [...para.matchAll(DATE_RE)]; if (m && d.length >= 2) termStart = D(+d[0][3], monthIndex(d[0][1]), +d[0][2]); }
   for (const p of raw) for (const para of p.paras) {
     const [lead, body] = splitLead(para); const sec = (lead.match(/\d+(?:\.\d+)*/) || [''])[0];
     if (!/^\s*\(?(?:[a-z]{1,3}|\d{1,2})\)\s/i.test(para)) list = ''; // a list belongs to the line that opened it
@@ -41,7 +65,7 @@ export function runRules(raw: RawPage[], prov: string, lines = false): RulesResu
       const tm = s.match(/(?:begins?|commences?|starts?|effective)\b[^.]{0,60}?\b(?:ends?|expires?|until|through|terminates?)\s+(?:on\s+)?/i);
       const dates = [...s.matchAll(DATE_RE)];
       if (tm && dates.length >= 2 && !termEnd) {
-        const end = D(+dates[1][3], monthIndex(dates[1][1]), +dates[1][2]); termEnd = end; termStart = D(+dates[0][3], monthIndex(dates[0][1]), +dates[0][2]); termRef = loc(p.n, sec);
+        const end = D(+dates[1][3], monthIndex(dates[1][1]), +dates[1][2]); termEnd = end; termRef = loc(p.n, sec);
         add(p, sec, s.replace(/,?\s*unless.*$/i, '').replace(/[.;]$/, ''), { kind: 'date', sentence: `The contract runs until ${fmt(end)}.`, value: fmt(end), who: 'Both parties', due: fmt(end), rules: fmt(end), iso: iso(end), cal: 1, fact: { cls: 'term', iso: iso(end) } });
         continue;
       }
@@ -62,28 +86,7 @@ export function runRules(raw: RawPage[], prov: string, lines = false): RulesResu
       // "maintain insurance of $2,000,000 and provide proof every year": the amount and the repeating duty are two things.
       const ev = am && /insurance/i.test(s) ? everyIn(s) : null, cut = ev ? s.lastIndexOf(' and ', ev.at) : -1;
       if (am && ev && cut > am.index!) { const tail = s.slice(cut + 5), d = dutyIn(`(a) ${tail}`, who || 'A party'); if (d) { repeat(p, sec, tail, d); s = s.slice(0, cut); am = s.match(/\$\s?(\d[\d,]*(?:\.\d{2})?)/); } }
-      if (am) {
-        const amt = +am[1].replace(/,/g, ''); const monthly = /per month|monthly|each (?:calendar )?month|a month/i.test(s), yearly = !monthly && /annual|per year|each year|yearly|per annum/i.test(s);
-        const pm = s.match(/\b((?:The\s+)?[A-Z][A-Za-z]+)\s+(?:shall|must|will|agrees?\s+to)\s+pay\s+(?:to\s+)?((?:the\s+)?[A-Z][A-Za-z]+)?/);
-        const payer = pm ? pm[1].replace(/^The\s+/, '') : '', payee = pm?.[2];
-        const what = /late fee/i.test(s) ? 'late fee' : /insurance/i.test(s) ? 'insurance cover' : /\brent\b/i.test(s) ? 'rent' : /hosting|\bhost\b/i.test(s) ? 'hosting' : /licen[cs]e/i.test(s) ? 'licence fee' : /lease/i.test(s) ? 'lease charge' : /retainer/i.test(s) ? 'retainer' : /deposit/i.test(s) ? 'deposit' : 'amount';
-        let anchor: Date | null = null, recur: Item['recur'];
-        if (monthly) { recur = 'monthly'; anchor = nextOccurrence(iso(D(2000, 0, /first|1st/i.test(s) ? 1 : 1)), 'monthly', now); }
-        const md = s.match(MD_RE); const full = parseDate(s);
-        if (yearly) { recur = 'yearly'; if (md) anchor = nextOccurrence(iso(D(2000, monthIndex(md[1]), +md[2])), 'yearly', now); }
-        if (!recur && full) anchor = full;
-        const dayKnown = monthly ? /first|1st|\bday of each/i.test(s) : !!anchor;
-        const every = monthly ? ' every month' : yearly ? ' every year' : '';
-        const isFee = what === 'late fee' || what === 'insurance cover';
-        add(p, sec, s.replace(/[.;]$/, ''), {
-          fact: { cls: what === 'insurance cover' ? 'insurance' : what === 'late fee' ? 'late' : 'payment', amt, freq: monthly ? 'monthly' : yearly ? 'yearly' : 'once' },
-          kind: 'money', amt: isFee ? undefined : amt, recur: isFee ? undefined : recur, iso: !isFee && anchor && dayKnown ? iso(anchor) : undefined, cal: !isFee && anchor && dayKnown ? 1 : 0,
-          sentence: what === 'insurance cover' ? `${who || 'A party'} must carry ${money(amt)} of insurance.` : payer ? `${payer} pays ${money(amt)}${every}${what !== 'amount' ? ` (${what})` : ''}.` : `${money(amt)}${every}${what !== 'amount' ? ` for the ${what}` : ''}. The clause doesn’t say who pays.`,
-          value: money(amt), who: payer ? `${payer} pays${payee ? ' ' + payee.replace(/^the\s+/i, '') : ''}` : 'Not stated in this clause', rules: money(amt),
-          due: isFee ? 'When it applies' : anchor && dayKnown ? fmt(anchor) + (recur ? `, then ${recur}` : '') : recur ? `${recur === 'monthly' ? 'Monthly' : 'Yearly'}, day not stated` : 'Date not stated',
-          formula: recur && anchor && dayKnown ? [`${recur === 'monthly' ? 'The 1st of each month' : 'The same date each year'} (${loc(p.n, sec)})`, `Today is ${fmt(now)}`, `Next one = ${fmt(anchor)}, a ${dow(anchor)}`] : undefined,
-        }); continue;
-      }
+      if (am) { pay(p, sec, s, who); continue; }
       if (/exclusive of[^.]*\b(GST|HST|PST|QST|tax)/i.test(s)) { add(p, sec, s, { kind: 'money', sentence: 'Sales tax is added to every fee.', value: '+ tax', who: 'Whoever pays the fees', due: 'With every invoice', rules: 'exclusive of tax', fact: { cls: 'tax', tax: true } }); continue; }
       // Cancel with notice
       if (dn && /\b(?:cancel|terminat)/i.test(s) && /notice/i.test(s)) { add(p, sec, s, { kind: 'duty', sentence: `${who || 'A party'} can cancel with ${dn.n} ${dn.biz ? 'business ' : ''}days’ notice.`, value: `${dn.n} days’ notice`, who: `${who || 'A party'} gives notice`, due: `Any time, ${dn.n} days ahead`, rules: `${dn.n} days`, fact: { cls: 'cancel', days: dn.n, biz: dn.biz } }); continue; }

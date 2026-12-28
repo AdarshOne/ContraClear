@@ -2,6 +2,7 @@
 // It reads each important clause independently of the rules check, at temperature 0 (same answer every time),
 // and must answer in a fixed JSON shape. It extracts; it never calculates: dates are worked out by our own
 // business-day code from the structure it returns. Every answer must quote the contract word for word, or it is dropped.
+import { freqKey } from './recur';
 import type { Contract, Item, Page } from './types';
 import { addDays, businessOnOrBefore, D, fmt, fromIso, iso, nextOccurrence, offDay, today } from './dates';
 
@@ -110,7 +111,7 @@ function describe(x: LlmItem): string {
 /** Does the model's reading match what the rules check read? */
 export function agrees(it: Item, x: LlmItem): boolean {
   const f = it.fact; if (!f || !RULE_KIND[f.cls]?.includes(x.kind)) return false;
-  if (f.amt !== undefined) return x.amount === f.amt && (f.freq === 'once' ? !['monthly', 'yearly', 'quarterly'].includes(x.frequency) : x.frequency === f.freq);
+  if (f.amt !== undefined) return x.amount === f.amt && (['monthly', 'quarterly', 'yearly'].includes(f.freq!) ? x.frequency === f.freq || (!!f.paid && x.frequency === freqKey(f.paid)) : !['monthly', 'yearly', 'quarterly'].includes(x.frequency));
   if (f.every) { const w = ({ 'Every month': 'monthly', 'Every quarter': 'quarterly', 'Every year': 'yearly' } as Record<string, string>)[f.every]; return w ? x.frequency === w : x.frequency === 'none'; }
   if (f.pct !== undefined) return x.percent === f.pct;
   if (f.cls === 'term') return x.date.fixed === f.iso;

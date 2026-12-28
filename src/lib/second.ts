@@ -8,7 +8,7 @@
 // for that value (the written-out words). Anything else waits for the user.
 import type { Cls, Contract, Fact, Item } from './types';
 import { corpus } from './corpus';
-import { everyByWords } from './recur';
+import { amountByWords, everyByWords, freqKey } from './recur';
 import { D, fmt, fromIso, iso, monthIndex } from './dates';
 
 // ---------- 1. Clause classifier (multinomial Naive Bayes over word unigrams and bigrams) ----------
@@ -72,12 +72,11 @@ export function reread(f: Fact, q: string): Second {
   if (f.amt !== undefined) {
     const w = wordsBefore(q, /dollars/), digits = [...q.matchAll(/\$\s?(\d[\d,]*(?:\.\d+)?)/g)].map(m => +m[1].replace(/,/g, ''));
     const amt = !isNaN(w) ? w : digits[0];
-    // Frequency by proximity: the period word closest to the amount wins.
-    const at = t.findIndex(x => x.startsWith('$')), near = (ws: string[]) => Math.min(...t.map((x, i) => ws.includes(x) ? Math.abs(i - at) : 99));
-    const dm = near(['month', 'monthly']), dy = near(['year', 'yearly', 'annual', 'annually', 'annum']), fr = dm === 99 && dy === 99 ? 'once' : dm <= dy ? 'monthly' : 'yearly';
-    const v = amt === undefined ? 'no amount read' : money(amt) + (fr === 'monthly' ? ' a month' : fr === 'yearly' ? ' a year' : '');
+    // What the amount covers and how it's split up, word by word.
+    const { base, paid } = amountByWords(q), fr = freqKey(base), per = (l: string) => l.startsWith('Every ') ? (/\d/.test(l) ? ' ' + l.toLowerCase() : ' a ' + l.slice(6)) : ' ' + l.toLowerCase();
+    const v = amt === undefined ? 'no amount read' : money(amt) + (base ? per(base) : '') + (paid ? `, paid${/\d|Twice/.test(paid) ? ' ' + paid.toLowerCase() : ' ' + freqKey(paid)}` : '');
     if (!isNaN(w) && digits.length && !digits.includes(w)) return { agree: false, v: money(w), note: `The words say ${money(w)} but the figures say ${money(digits[0])}` };
-    return { agree: amt === f.amt && fr === f.freq, v, note: amt !== f.amt ? 'Read a different amount' : fr !== f.freq ? `Reads as ${fr === 'once' ? 'a one-time amount' : fr}` : !isNaN(w) ? 'Words and figures match' : 'Re-read from the figures', strong: !isNaN(w) };
+    return { agree: amt === f.amt && (f.cls === 'late' || f.cls === 'insurance' || (fr === f.freq && paid === f.paid)), v, note: amt !== f.amt ? 'Read a different amount' : fr !== f.freq || paid !== f.paid ? `Reads as ${fr === 'once' ? 'a one-time amount' : fr}` : !isNaN(w) ? 'Words and figures match' : 'Re-read from the figures', strong: !isNaN(w) };
   }
   if (f.iso !== undefined) { const ds = datesIn(q), d = ds[ds.length - 1]; return { agree: d === f.iso, v: d ? fmt(fromIso(d)) : 'no date read', note: d ? 'Last date in the sentence' : 'No date found' }; }
   if (f.days !== undefined) {

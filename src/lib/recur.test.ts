@@ -2,8 +2,10 @@ import { describe, expect, test, vi } from 'vitest';
 import { dutyIn, everyByWords } from './recur';
 import { runRules } from './rules';
 import { secondCheck } from './second';
-import { everyOf, inView, toClauses, typeFor } from './clauses';
-import { calEvents } from './exporters';
+import { everyOf, inView, toClauses } from './clauses';
+import { D, nextOccurrence } from './dates';
+import { perYear } from './timeline';
+import { calEvents, toIcs } from './exporters';
 import { blankState } from './pipeline';
 import type { Contract } from './types';
 vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 27, 12));
@@ -34,10 +36,10 @@ const NO = [
   'This Agreement shall automatically renew each year.', 'The monthly fee shall cover all services.', 'The Employee shall receive fifteen vacation days each year.', 'The Client shall not disclose the annual report.',
   'Total usage shall not exceed 500 units per month.', 'The Supplier shall maintain 99.9% monthly uptime.', 'The Supplier shall deliver the services described in Schedule A.', 'Interest will be compounded monthly.', 'The Annual Fee is described in Schedule B.',
 ];
+const read = (paras: string[]): Contract => { const r = runRules([{ n: 1, file: 'a.pdf', h: '', paras }], 'Ontario'); return secondCheck({ id: 'c', name: 'A', cp: r.cp, type: r.type, year: r.year, src: '', files: ['a.pdf'], pages: r.pages, items: r.items, nf: [], added: '', ...blankState() }).contract; };
 describe('repeating duties', () => {
   test.each(YES)('finds: %s', (s, l, title) => { const d = dutyIn(s); expect(d?.label).toBe(l); if (title) expect(d!.title).toBe(title); expect(everyByWords(s)).toEqual([l]); });
   test.each(NO)('ignores: %s', s => expect(dutyIn(s)).toBeNull());
-  const read = (paras: string[]): Contract => { const r = runRules([{ n: 1, file: 'a.pdf', h: '', paras }], 'Ontario'); return secondCheck({ id: 'c', name: 'A', cp: r.cp, type: r.type, year: r.year, src: '', files: ['a.pdf'], pages: r.pages, items: r.items, nf: [], added: '', ...blankState() }).contract; };
   test('end to end: type, timeline, review and calendar', () => {
     const c = read(['2.1 The Term begins on March 1, 2026 and ends on February 28, 2027.', '4.1 The Client shall renew its insurance and send proof to the Supplier every year.', '4.2 On or before March 1 of each year, the Licensee shall provide audited financial statements.', '4.3 The Company shall provide proof of coverage on each anniversary of the Effective Date.', '4.4 Tenant shall pay rent on the first day of each month.']);
     const l = toClauses([c]), by = (re: RegExp) => l.find(x => re.test(x.title))!;
@@ -62,4 +64,29 @@ describe('repeating duties', () => {
     expect(everyOf(x)).toBe('Every month'); expect(x.trigs[0].kind).toBe('event');
   });
 });
-void typeFor;
+
+describe('what an amount covers', () => {
+  const one = (x: string) => { const c = read([x]), l = toClauses([c]); return c.items.map((i, k) => [i.sentence, i.due, i.ai !== undefined && i.k === 'y' ? 'disagree' : l[k].review ? 'review' : 'agreed']); };
+  test.each([
+    ['The Client shall pay the Supplier $3,000 per quarter.', 'Client pays $3,000 every quarter.', 'Quarterly, day not stated'],
+    ['The Client shall pay a quarterly fee of three thousand dollars ($3,000) on the first day of each calendar quarter.', 'Client pays $3,000 every quarter.', 'Jan 1, 2027, then quarterly'],
+    ['The Client shall pay the fee in quarterly instalments of $3,000.', 'Client pays $3,000 every quarter.', 'Quarterly, day not stated'],
+    ['The Client shall pay an annual fee of twelve thousand dollars ($12,000) payable in monthly instalments.', 'Client pays $12,000 every year, split into monthly payments.', 'Monthly, day not stated'],
+    ['Tenant shall pay base rent in the amount of $48,000 per year in equal monthly installments of $4,000.', 'Tenant pays $48,000 every year, split into monthly payments (rent).', 'Monthly, day not stated'],
+    ['The Client shall pay $3,000 on January 1, April 1, July 1 and October 1 of each year.', 'Client pays $3,000 every quarter.', 'Jan 1, 2027, then quarterly'],
+    ['The Client shall pay a monthly fee of $500 on the 15th day of each month.', 'Client pays $500 every month.', 'Jan 15, 2027, then monthly'],
+    ['The Client shall pay $4,000 on the last day of each month.', 'Client pays $4,000 every month.', 'Dec 31, 2026, then monthly'],
+    ['The Client shall pay $5,000 semi-annually.', 'Client pays $5,000 twice a year.', 'Twice a year, day not stated'],
+    ['The Client shall pay $75 an hour, invoiced monthly.', 'Client pays $75 per hour.', 'As it’s used'],
+    ['The Supplier shall pay $500 for each month of delay.', 'Supplier pays $500 per month of delay.', 'As it’s used'],
+    ['The Client shall pay a one-time setup fee of $2,500.', 'Client pays $2,500.', 'Date not stated'],
+  ])('%s', (s, title, due) => { const [[t, d, st]] = one(s); expect([t, d]).toEqual([title, due]); expect(st).not.toBe('disagree'); });
+  test('two amounts in one sentence are two payments', () => { expect(one('The Client shall pay $500 per month and $3,000 per quarter for support.').map(x => x[0])).toEqual(['Client pays $500 every month.', 'Client pays $3,000 every quarter.']); });
+  test('calendar repeats', () => {
+    const c = read(['The Client shall pay $4,000 on the last day of each month.', 'The Client shall pay $900 on the first day of each calendar quarter.']); for (const i of c.items) c.conf[i.id] = { v: i.value, how: 'confirmed' };
+    const ics = toIcs(calEvents([c]), '1 day before'); expect(ics).toContain('RRULE:FREQ=MONTHLY;BYMONTHDAY=-1'); expect(ics).toContain('RRULE:FREQ=MONTHLY;INTERVAL=3'); expect(ics).toContain('DTSTART;VALUE=DATE:20261231');
+    expect(nextOccurrence('2000-01-31', 'monthly', D(2027, 1, 5)).getDate()).toBe(28); expect(nextOccurrence('2000-01-31', 'monthly', D(2027, 2, 5)).getDate()).toBe(31);
+  });
+  test('a split payment never shows its full amount as each payment', () => { const c = read(['The Client shall pay an annual fee of $12,000, billed monthly on the first day of each month.']); c.conf[1] = { v: '$12,000', how: 'confirmed' }; expect(calEvents([c])[0].title).toContain('instalment of the $12,000 total'); });
+  test('an annual fee in instalments counts once in the yearly total', () => { expect(perYear(read(['The Client shall pay an annual fee of $12,000, billed monthly.', 'The Client shall pay $3,000 per quarter.']))).toBe(24000); });
+});

@@ -1,4 +1,6 @@
 export type K = 'g' | 'y' | 'o' | 'a' | 'u' | 'r';
+/** Repeats that can be put on a calendar. */
+export type Recur = 'monthly' | 'quarterly' | 'semiannual' | 'yearly';
 export interface Seg { x: string; q: number; qid: string }
 export interface Para { lead: string; segs: Seg[] }
 export interface Page { n: number; file: string; h: string; paras: Para[] }
@@ -8,7 +10,7 @@ export interface Item {
   sentence: string; value: string; who: string; due: string;
   rules: string; ai?: string; quote: string; ref: string; qid: string; page: number; cal: 0 | 1;
   formula?: string[]; conf?: Side[];
-  iso?: string; recur?: 'monthly' | 'yearly'; amt?: number;
+  iso?: string; recur?: Recur; amt?: number;
   /** How often it repeats, in words ("Every quarter"), when the clause says so. */
   every?: string;
   /** What the rules check read, in a form the AI check can be compared against. */
@@ -19,7 +21,7 @@ export interface Item {
   anchor?: string;
 }
 export type Cls = 'payment' | 'late' | 'tax' | 'term' | 'renewal' | 'cancel' | 'deadline' | 'notice' | 'insurance' | 'duty' | 'other';
-export interface Fact { cls: Cls; amt?: number; freq?: 'monthly' | 'yearly' | 'once'; iso?: string; days?: number; biz?: boolean; pct?: number; tax?: boolean; methods?: string[]; /** How often a duty repeats, and whether a date came with it. */ every?: string; dated?: boolean }
+export interface Fact { cls: Cls; amt?: number; /** What the amount covers: 'once', 'monthly', 'quarterly', 'yearly' or a label ("Every 6 months"). */ freq?: string; /** How it's split up, when that differs ("annual fee … in monthly instalments"). */ paid?: string; iso?: string; days?: number; biz?: boolean; pct?: number; tax?: boolean; methods?: string[]; /** How often a duty repeats, and whether a date came with it. */ every?: string; dated?: boolean }
 export type DateKind = 'Due' | 'Renewal' | 'Conditional';
 /** Review-panel fields. trigger/condition/action are always exact text from the clause, or empty. */
 export interface Edits { type?: string; dateKind?: DateKind; date?: string; value?: string; who?: string; trigger?: string; condition?: string; action?: string; /** The quote, when the user moved its ends. */ quote?: string; /** Plain-language line and fixed date (ISO), as the user set them. */ title?: string; iso?: string }

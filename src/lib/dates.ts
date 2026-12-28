@@ -1,3 +1,4 @@
+import type { Recur } from './types';
 // Dates are handled as local calendar days (no time zones): ISO "YYYY-MM-DD".
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const FULL = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -41,14 +42,17 @@ export function businessOnOrBefore(d: Date, prov: string): { date: Date; note: s
   return { date: x, note: why ? `Business-day check: ${fmt(d)} is ${why}. Moved back to ${dow(x)}, ${fmt(x)}.` : `Business-day check: ${dow(d)}, not a holiday in ${prov}. No change.` };
 }
 export function addBusinessDays(d: Date, n: number, prov: string) { let x = d; while (n > 0) { x = addDays(x, 1); if (!offDay(x, prov)) n--; } return x; }
-/** Next occurrence on or after `from` of a monthly (day of month) or yearly (ISO anchor) date. */
-export function nextOccurrence(anchorIso: string, recur: 'monthly' | 'yearly' | undefined, from: Date): Date {
+const STEP: Record<Recur, number> = { monthly: 1, quarterly: 3, semiannual: 6, yearly: 12 };
+/** The date `n` months after `a`, kept inside the month (Jan 31 + 1 month = Feb 28). */
+const plusMonths = (a: Date, n: number) => { const f = D(a.getFullYear(), a.getMonth() + n, 1); return D(f.getFullYear(), f.getMonth(), Math.min(a.getDate(), D(f.getFullYear(), f.getMonth() + 1, 0).getDate())); };
+/** Next occurrence on or after `from` of a repeating date, counted from its anchor. */
+export function nextOccurrence(anchorIso: string, recur: Recur | undefined, from: Date): Date {
   const a = fromIso(anchorIso); if (!recur || a >= from) return a;
-  if (recur === 'monthly') { let x = D(from.getFullYear(), from.getMonth(), a.getDate()); if (x < from) x = D(from.getFullYear(), from.getMonth() + 1, a.getDate()); return x; }
-  let x = D(from.getFullYear(), a.getMonth(), a.getDate()); if (x < from) x = D(from.getFullYear() + 1, a.getMonth(), a.getDate()); return x;
+  const step = STEP[recur]; let k = Math.floor(((from.getFullYear() - a.getFullYear()) * 12 + from.getMonth() - a.getMonth()) / step) * step, x = plusMonths(a, k);
+  while (x < from) x = plusMonths(a, k += step); return x;
 }
-export function occurrences(anchorIso: string, recur: 'monthly' | 'yearly' | undefined, from: Date, days: number): Date[] {
+export function occurrences(anchorIso: string, recur: Recur | undefined, from: Date, days: number): Date[] {
   const end = addDays(from, days), out: Date[] = []; let x = nextOccurrence(anchorIso, recur, from);
-  while (x <= end && out.length < 40) { if (x >= from) out.push(x); if (!recur) break; x = recur === 'monthly' ? D(x.getFullYear(), x.getMonth() + 1, x.getDate()) : D(x.getFullYear() + 1, x.getMonth(), x.getDate()); }
+  while (x <= end && out.length < 40) { if (x >= from) out.push(x); if (!recur) break; x = nextOccurrence(anchorIso, recur, addDays(x, 1)); }
   return out;
 }
