@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Lock, Check, TriangleAlert, KeyRound } from 'lucide-react';
 import { vault } from '../lib/vault';
+import { CONSENT_TEXT, joinUpdates } from '../lib/updates';
 import { Logo } from './Logo';
 import { download } from '../lib/exporters';
 import { googleReady, startGoogle } from '../lib/google';
@@ -10,7 +11,7 @@ export const Full = ({ children }: { children: ReactNode }) => <main className="
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export const auth = {
   email: () => localStorage.getItem('cc.email') || '',
-  set(email: string, updates: boolean) { localStorage.setItem('cc.email', email); localStorage.setItem('cc.updates', updates ? '1' : '0'); },
+  set(email: string) { localStorage.setItem('cc.email', email); },
   clear() { localStorage.removeItem('cc.email'); localStorage.removeItem('cc.updates'); },
 };
 const Err = ({ children }: { children: ReactNode }) => <p className="pp" role="alert" style={{ maxWidth: 540, display: 'inline-flex', gap: 8, alignItems: 'flex-start' }}><TriangleAlert size={18} aria-hidden style={{ flex: 'none', marginTop: 3 }} />{children}</p>;
@@ -24,19 +25,22 @@ export function Welcome({ googleErr = '', hasVault, onDone, onPasskey, onBypass 
   const [mode, setMode] = useState<'ready' | 'email' | 'gna' | 'ok'>('ready'); const [email, setEmail] = useState(''); const [bad, setBad] = useState(false); const [upd, setUpd] = useState(false);
   const [err, setErr] = useState(googleErr), [busy, setBusy] = useState(false); const [on, setOn] = useState(navigator.onLine);
   useEffect(() => { const f = () => setOn(navigator.onLine); addEventListener('online', f); addEventListener('offline', f); return () => { removeEventListener('online', f); removeEventListener('offline', f); }; }, []);
-  const pk = async () => { setBusy(true); setErr(''); setErr((await onPasskey()) || ''); setBusy(false); };
-  const submit = (e: React.FormEvent) => { e.preventDefault(); if (!EMAIL.test(email.trim())) { setBad(true); return; } auth.set(email.trim(), upd); setMode('ok'); };
+  const good = () => { const ok = EMAIL.test(email.trim()); setBad(!ok); if (!ok) document.getElementById('em')?.focus(); return ok; };
+  const pk = async () => { if (upd) { if (!good()) return; void joinUpdates(email.trim(), 'passkey'); } setBusy(true); setErr(''); setErr((await onPasskey()) || ''); setBusy(false); };
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (!good()) return; auth.set(email.trim()); if (upd) void joinUpdates(email.trim(), 'email'); setMode('ok'); };
   const pkBtn = <button className="b pri" style={{ minHeight: 48, minWidth: 280 }} disabled={busy} onClick={pk}><KeyRound size={18} aria-hidden />{busy ? 'Waiting for your passkey…' : hasVault ? 'Unlock with passkey' : 'Continue with a passkey'}</button>;
+  const mailField = (label: string, focus: boolean) => <div className="fld"><label htmlFor="em">{label}</label><input id="em" type="email" autoFocus={focus} autoComplete="email" placeholder="you@example.com" value={email} className={bad ? 'bad' : ''} aria-invalid={bad} aria-describedby={bad ? 'emerr' : undefined} onChange={e => { setEmail(e.target.value); setBad(false); }} />{bad && <span className="err" id="emerr" role="alert"><TriangleAlert size={16} aria-hidden />Enter a full email address, like you@example.com.</span>}</div>;
   return <Full>
     <h1 className="big">See what your contracts ask of you, and when.</h1>
-    <p className="pp">Your contracts never leave your device. We only keep your email.</p>
+    <p className="pp">Your contracts never leave your device.</p>
     {!on ? <><p className="pp"><b>You’re offline.</b> Google and email sign-in need a connection.{hasVault ? ' Your vault still opens with your passkey.' : ''}</p>{hasVault && <div className="acts">{pkBtn}</div>}</>
       : mode === 'ready' ? <div className="acts" style={{ flexDirection: 'column' }}>{pkBtn}<button className="b" style={{ minHeight: 48, minWidth: 280 }} disabled={busy} onClick={() => { if (!googleReady()) return setMode('gna'); setBusy(true); startGoogle(upd); }}><GoogleG />Continue with Google</button><button className="lk" onClick={() => setMode('email')}>Use my email instead</button>{onBypass && <button className="lk" onClick={onBypass}>Skip sign-in (testing)</button>}</div>
       : mode === 'gna' ? <><p className="pp" role="status"><b>Google sign-in isn’t set up on this copy of ContraClear yet.</b> Nothing was saved. A passkey or your email works the same way.</p><div className="acts" style={{ flexDirection: 'column' }}>{pkBtn}<button className="lk" onClick={() => setMode('email')}>Use my email instead</button></div></>
-      : mode === 'email' ? <form onSubmit={submit} style={{ display: 'contents' }} noValidate><div className="fld"><label htmlFor="em">Email</label><input id="em" type="email" autoFocus autoComplete="email" placeholder="you@example.com" value={email} className={bad ? 'bad' : ''} aria-invalid={bad} aria-describedby={bad ? 'emerr' : undefined} onChange={e => { setEmail(e.target.value); setBad(false); }} />{bad && <span className="err" id="emerr" role="alert"><TriangleAlert size={16} aria-hidden />Enter a full email address, like you@example.com.</span>}</div><div className="acts" style={{ flexDirection: 'column' }}><button className="b pri" style={{ minHeight: 48, minWidth: 280 }}>Continue</button><button type="button" className="lk" onClick={() => setMode('ready')}>Use a passkey or Google instead</button></div></form>
+      : mode === 'email' ? <form onSubmit={submit} style={{ display: 'contents' }} noValidate>{mailField('Email', true)}<div className="acts" style={{ flexDirection: 'column' }}><button className="b pri" style={{ minHeight: 48, minWidth: 280 }}>Continue</button><button type="button" className="lk" onClick={() => setMode('ready')}>Use a passkey or Google instead</button></div></form>
       : <><p className="pp" role="status" style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}><Check size={18} aria-hidden />Signed in as {auth.email()}</p><p className="pp">{hasVault ? 'Next, open your vault with your passkey.' : 'First time here: set up your vault. Next time: straight to your contracts.'}</p><div className="acts"><button className="b pri" autoFocus onClick={onDone}>{hasVault ? 'Open my vault' : 'Set up your vault'}</button></div></>}
     {err && <Err>{err}</Err>}
-    {(mode === 'email' || mode === 'ready') && <div><label className="cbx"><input type="checkbox" checked={upd} onChange={e => setUpd(e.target.checked)} /><span>Email me occasional updates about ContraClear and new tools from Adarsh Sharma. I can unsubscribe anytime.</span></label><p className="faint" style={{ margin: '8px 0 0', fontSize: 14 }}>Optional. ContraClear works exactly the same either way.</p></div>}
+    {(mode === 'email' || mode === 'ready') && <div><label className="cbx">{/* Never pre-ticked: Canada's anti-spam law doesn't accept that as consent. */}<input type="checkbox" checked={upd} onChange={e => { setUpd(e.target.checked); setBad(false); }} /><span>{CONSENT_TEXT}</span></label><p className="faint" style={{ margin: '8px 0 0', fontSize: 14 }}>Optional. ContraClear works exactly the same either way.</p>
+      {upd && mode === 'ready' && <div style={{ marginTop: 16 }}>{mailField('Where should they go?', true)}<p className="faint" style={{ margin: '6px 0 0', fontSize: 14, textAlign: 'left' }}>Leave this empty if you continue with Google.</p></div>}</div>}
     <a className="lk" style={{ display: 'inline-flex', alignItems: 'center' }} href={import.meta.env.BASE_URL + 'privacy/'}>Privacy policy</a>
   </Full>;
 }

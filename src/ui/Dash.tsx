@@ -13,6 +13,7 @@ import { DocViewer } from './DocViewer';
 import { GlinerPanel } from './GlinerPanel';
 import { LlmPanel } from './LlmPanel';
 import { Logo } from './Logo';
+import { leaveUpdates, onList } from '../lib/updates';
 import { Modal } from './kit';
 import { Divider, FileName, MenuBox } from './menu';
 import { CalendarPanel, EnginePanel, FilesPanel, SharePanel } from './Panels';
@@ -140,7 +141,7 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
   // ---- ⌘K: search clauses and run commands ----
   const cmds: [string, () => void][] = [['Add files', onAdd], ['Export: CSV', exportCsv], ['Export: calendar file (.ics)…', openCal], ['Export: encrypted vault file, or import one…', () => setPanel('share')],
     ['Read with: rules only', () => pickEngine('rules')], ['Read with: quick on-device model (no download)', () => pickEngine('device')], ['Read with: GLiNER on-device reader (192 MB once, fast)…', () => pickEngine('gliner')], ['Read with: on-device AI model, Qwen3.5 4B (2.4 GB once)…', () => pickEngine('llm')],
-    ['What happens to my files?', () => setPanel('files')], ['Show the tutorial', onTutorial], ...(binN ? [['Open the recycle bin', () => set({ bin: true, file: 'all', view: 'list' })] as [string, () => void]] : []),
+    ['What happens to my files?', () => setPanel('files')], ['Show the tutorial', onTutorial], ...(onList() ? [['Stop email updates', async () => say(await leaveUpdates() ? 'You’re off the list and your address is deleted.' : 'You’ll come off the list as soon as you’re back online.')] as [string, () => void]] : []), ...(binN ? [['Open the recycle bin', () => set({ bin: true, file: 'all', view: 'list' })] as [string, () => void]] : []),
     ...(cs.some(x => x.sample) ? [] : [['Open the sample contract', onSample] as [string, () => void]]), ...(focus ? [] : [['Lock vault', onLock], ['Sign out', onSignOut], ['Delete everything on this device…', onDelete]] as [string, () => void][])];
   const cq = cmd?.q.trim().toLowerCase() || '';
   const cRes = cq.length > 1 ? all.filter(c => !c.dismissed && hays.get(c.key)!.includes(cq)).slice(0, 6) : [];

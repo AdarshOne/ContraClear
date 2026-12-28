@@ -1,0 +1,9 @@
+# Cloudflare Pages project settings. This file is the source of truth: these can't be edited in the dashboard.
+name = "contraclear-app"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "contraclear-updates"
+database_id = "c0ccc276-fca4-4e70-9c45-ff64d506c7cc"
