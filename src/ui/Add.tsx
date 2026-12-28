@@ -6,6 +6,7 @@ import { OCR_MB, canOcr } from '../lib/ocr';
 import type { VersionReport } from '../lib/versions';
 import { looksReadable, MAX_MB, MAX_PAGES, type ReadCode } from '../lib/read';
 import { Modal, Steps } from './kit';
+import { Logo } from './Logo';
 export interface Job { id: string; input: Input; state: 'waiting' | 'reading' | 'done' | 'failed' | 'cancelled'; progress?: Progress; code?: ReadCode | 'other'; detail?: string; contractId?: string; items?: number; need?: number; update?: VersionReport }
 type Found = { file: File; path: string; on: boolean };
 const toInputs = (files: File[], src: string): Input[] => files.map(f => ({ name: f.name, file: f, src }));
@@ -26,7 +27,7 @@ export function Drop({ over, hasContracts, onAdd, onBack, onTutorial }: { onTuto
     <input ref={pick} type="file" hidden multiple accept=".pdf,.docx,.doc,.txt" onChange={e => { const f = [...(e.target.files || [])]; e.target.value = ''; if (f.length) onAdd(toInputs(f, 'This device')); }} />
     <input ref={pickDir} type="file" hidden multiple {...{ webkitdirectory: '' } as any} onChange={e => { const f = [...(e.target.files || [])].filter(x => /\.(pdf|docx)$/i.test(x.name)); e.target.value = ''; setDir('Chosen folder'); setFound(f.map(file => ({ file, path: (file as any).webkitRelativePath?.replace(/\/[^/]*$/, '') || '', on: true }))); setPanel('list'); }} />
     <main className="full" inert={panel !== ''} style={over ? { outline: '2px dashed #111', outlineOffset: -24, borderRadius: 24 } : undefined}>
-      <span className="wm" style={{ fontSize: 20 }}>ContraClear</span>
+      <Logo />
       {over ? <><h1 className="big">Let go to add it.</h1><p className="pp">The whole window takes the file.</p></> : <>
         <h1 className="big">Drop signed contracts anywhere.</h1>
         <button className="b pri" style={{ minHeight: 48, minWidth: 180 }} onClick={() => pick.current?.click()}>Choose files</button>
@@ -56,7 +57,7 @@ const ERR: Record<string, (j: Job) => [string, string]> = {
 export function Processing({ jobs, paused, onSkip, onCancel, onOpen, onRetry, onChoose, onPause }: { jobs: Job[]; paused: boolean; onSkip: () => void; onCancel: () => void; onOpen: (id?: string) => void; onRetry: (j: Job, patch: Partial<Input>) => void; onChoose: () => void; onPause: () => void }) {
   const [pw, setPw] = useState(''); const [gpu, setGpu] = useState<boolean | null>(null);
   useEffect(() => { canOcr().then(setGpu); }, []);
-  const wrap = (kids: ReactNode) => <div className="stage"><main className="full"><span className="wm" style={{ fontSize: 20 }}>ContraClear</span>{kids}</main></div>;
+  const wrap = (kids: ReactNode) => <div className="stage"><main className="full"><Logo />{kids}</main></div>;
   if (jobs.length > 1) {
     const active = jobs.some(j => j.state === 'waiting' || j.state === 'reading'), done = jobs.filter(j => j.state === 'done');
     const label = (j: Job) => j.state === 'done' ? (j.update ? `Version ${j.update.version} of ${j.update.name}: ${j.update.kept} reviews kept, ${j.update.recheck} to review again` : `${j.items} ${j.items === 1 ? 'clause' : 'clauses'}${j.need ? `, ${j.need} ${j.need === 1 ? "needs" : "need"} review` : ''}`) : j.state === 'failed' ? (ERR[j.code || 'other'] || ERR.other)(j)[0] : j.state === 'cancelled' ? 'Not read' : j.state === 'reading' ? (paused ? 'Paused' : (j.progress?.note || STAGES[j.progress?.stage ?? 0] + '…')) : 'Waiting';

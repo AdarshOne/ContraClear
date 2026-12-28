@@ -10,7 +10,7 @@
 .dash .d-amber i{width:6px;height:6px;border-radius:50%;background:var(--amber)}
 .d-warn{color:var(--amber);flex:none;vertical-align:middle}
 .d-head{height:56px;flex:none;display:flex;align-items:center;gap:16px;padding:0 16px;border-bottom:1px solid var(--hair)}
-.d-wm{padding:0 8px;font-size:19px;font-weight:600;letter-spacing:-.02em}
+.d-wm{padding:0 8px;color:var(--ink)}
 .d-head h1{flex:1;margin:0;text-align:center;font-size:14px;font-weight:500;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .d-pill{display:inline-flex!important;align-items:center;gap:8px;height:36px;padding:0 16px!important;border:1px solid #cfcfc8!important;border-radius:999px;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap}
 .d-pill:hover{background:var(--hover)}

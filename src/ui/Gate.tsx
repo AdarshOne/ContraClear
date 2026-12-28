@@ -3,9 +3,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Lock, Check, TriangleAlert, KeyRound } from 'lucide-react';
 import { vault } from '../lib/vault';
+import { Logo } from './Logo';
 import { download } from '../lib/exporters';
 import { googleReady, startGoogle } from '../lib/google';
-export const Full = ({ children }: { children: ReactNode }) => <main className="full"><span className="wm" style={{ fontSize: 20 }}>ContraClear</span>{children}</main>;
+export const Full = ({ children }: { children: ReactNode }) => <main className="full"><Logo height={34} />{children}</main>;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export const auth = {
   email: () => localStorage.getItem('cc.email') || '',

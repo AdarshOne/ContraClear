@@ -4,7 +4,7 @@
 // The token is thrown away. Google sign-in says who you are; the vault is still locked by the passkey.
 
 /** The OAuth client ID from Google Cloud. It is public by design; there is no secret. Empty = not set up yet. */
-export const CLIENT_ID: string = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
+export const CLIENT_ID: string = import.meta.env.VITE_GOOGLE_CLIENT_ID || '230962302769-j96n4arouhgiidnje8o6j1i8el24qr7n.apps.googleusercontent.com';
 /** Google only sends people back to addresses registered with the client ID. */
 const ORIGINS = ['https://adarshsharma.ca'];
 export const googleReady = () => !!CLIENT_ID && (ORIGINS.includes(location.origin) || location.hostname === 'localhost');

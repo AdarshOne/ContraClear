@@ -12,6 +12,7 @@ import { clearSecond, secondCheck } from '../lib/second';
 import { DocViewer } from './DocViewer';
 import { GlinerPanel } from './GlinerPanel';
 import { LlmPanel } from './LlmPanel';
+import { Logo } from './Logo';
 import { Modal } from './kit';
 import { Divider, FileName, MenuBox } from './menu';
 import { CalendarPanel, EnginePanel, FilesPanel, SharePanel } from './Panels';
@@ -192,7 +193,7 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
 
   return <div className={'dash' + (focus ? ' d-test' : '')} style={{ '--lw': lw + 'px', '--rw': rw + 'px' } as React.CSSProperties}>
     <header className="d-head" inert={busy}>
-      <span className="d-wm">ContraClear</span>
+      <span className="d-wm"><Logo height={24} /></span>
       <h1>{title}</h1>
       <div className="d-rel"><button className="d-pill" onClick={() => setExp(!exp)} aria-haspopup="menu" aria-expanded={exp}><Download size={16} aria-hidden />Export</button>
         {exp && <MenuBox label="Export" className="d-exp" onClose={() => setExp(false)}>
