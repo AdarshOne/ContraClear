@@ -9,6 +9,7 @@ import { addPicked, clauseOf, quoteOf } from '../lib/itemview';
 import { iso as isoOf, today as todayD } from '../lib/dates';
 import { download, toCsv, calEvents } from '../lib/exporters';
 import { clearSecond, secondCheck } from '../lib/second';
+import { Account } from './Account';
 import { DocViewer } from './DocViewer';
 import { GlinerPanel } from './GlinerPanel';
 import { LlmPanel } from './LlmPanel';
@@ -216,6 +217,7 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
         <button className="d-nav d-add" onClick={onAdd}><Plus size={18} aria-hidden />Add files</button>
         {binN > 0 && <button className={'d-nav d-add' + (v.bin ? ' on' : '')} aria-pressed={v.bin} onClick={() => set({ bin: !v.bin, file: 'all', view: 'list', status: 'all' })}><Trash2 size={18} aria-hidden />Recycle bin<span className="d-mute" style={{ marginLeft: 'auto' }}>{binN}</span></button>}
         <div className="d-priv">Files stay on this device. <button onClick={() => setPanel('files')}>How it works</button></div>
+        {!focus && <Account onSignOut={onSignOut} />}
       </nav>
       <Divider label="Resize the files list" side="left" w={lw} set={setLw} def={244} min={208} max={360} />
 

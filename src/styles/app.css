@@ -532,3 +532,17 @@ pre.dv-doc{white-space:pre-wrap;font-family:inherit}
 .tut-ring{position:fixed;z-index:69;pointer-events:none;border-radius:999px;box-shadow:0 0 0 3px #fff,0 0 0 5px #111}
 .tut-ring.in{border-radius:4px;box-shadow:inset 0 0 0 2px #111}
 @media (prefers-contrast:more){.tut{border:1px solid #111}}
+/* ---- Account, bottom left ---- */
+.acct{position:relative;flex:none}
+.acct-b{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:6px 8px;border:0;border-radius:12px;background:none;color:#151515;text-align:left;font:inherit;cursor:pointer;transition:background .15s}
+.acct-b:hover,.acct-b[aria-expanded=true]{background:#e4e4de}
+.acct-p{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;overflow:hidden;background:#151515;color:#fff;font-size:14px;font-weight:600}
+.acct-p img{width:100%;height:100%;object-fit:cover}
+.acct-t{min-width:0;display:flex;flex-direction:column;line-height:1.35}
+.acct-t b,.acct-t small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acct-t b{font-size:13px;font-weight:600}.acct-t small{font-size:12px;color:#5b5b57}
+.acct .acct-m{top:auto;bottom:calc(100% + 6px);left:0;right:0;padding:6px;transform-origin:bottom left}
+.acct-m .d-mi{border:0;background:none;font:inherit;font-size:14px;color:#151515;cursor:pointer;text-align:left}
+.acct-m .d-mi:hover,.acct-m .d-mi:focus{background:#ececE6}
+.d-side .acct{margin:12px -4px -4px;padding-top:8px;border-top:1px solid var(--hair)}
+.acct-fix{position:fixed;left:16px;bottom:16px;z-index:60;width:240px}

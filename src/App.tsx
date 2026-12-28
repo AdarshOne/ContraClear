@@ -11,6 +11,7 @@ import { iso, today } from './lib/dates';
 import { auth, Locked, Notice, Setup, Welcome } from './ui/Gate';
 import { Drop, Processing, type Job } from './ui/Add';
 import { ScanStatus } from './ui/ScanStatus';
+import { Account } from './ui/Account';
 import { Dash } from './ui/Dash';
 import { Tutorial, TUT_DASH, TUT_LAST } from './ui/Tutorial';
 import { DeletePanel } from './ui/Panels';
@@ -47,7 +48,7 @@ export function App() {
   const undoRemove = () => { if (!removed) return; const { c, at } = removed; setDb(d => { const l = [...d.contracts]; l.splice(at, 0, c); return { ...d, contracts: l }; }); setActive(c.id); setRemoved(null); setScreen('ws'); };
   const bypass = async () => { localStorage.setItem('cc.dev', '1'); vault.useDb('contraclear-dev'); try { if ((await vault.status()) === 'none') await vault.create('Testing', true); else await vault.unlock(); setFocus(true); await enter(); } catch { setPhase('corrupt'); } };
   const exitDev = () => { localStorage.removeItem('cc.dev'); vault.lock(); location.reload(); };
-  useEffect(() => { (async () => { if (!vault.supported()) return setPhase('unsupported'); if (localStorage.getItem('cc.dev') === '1') return bypass(); const st = await vault.status(); if (st === 'blocked') return setPhase('blocked'); setHasVault(st === 'locked'); const g = await fromGoogle; if (g && 'email' in g) { auth.set(g.email); if (g.updates) void joinUpdates(g.email, 'google'); } else { void syncUpdates(); if (g) setGoogleErr(g.error); } setPhase(!auth.email() || (g && 'error' in g) ? 'welcome' : st === 'none' ? 'setup' : 'locked'); })(); }, []);
+  useEffect(() => { (async () => { if (!vault.supported()) return setPhase('unsupported'); if (localStorage.getItem('cc.dev') === '1') return bypass(); const st = await vault.status(); if (st === 'blocked') return setPhase('blocked'); setHasVault(st === 'locked'); const g = await fromGoogle; if (g && 'email' in g) { auth.set(g.email, g.name, g.pic); if (g.updates) void joinUpdates(g.email, 'google'); } else { void syncUpdates(); if (g) setGoogleErr(g.error); } setPhase(!auth.email() || (g && 'error' in g) ? 'welcome' : st === 'none' ? 'setup' : 'locked'); })(); }, []);
   const enter = async () => { try { const d = await vault.load<Db>(); const x = d ? { ...emptyDb(), ...d, settings: { ...emptyDb().settings, ...d.settings } } : emptyDb(); setDbRaw(x); setActive(x.contracts[0]?.id || ''); setScreen(x.contracts.length ? 'ws' : 'drop'); setWsKey(k => ({ n: k.n + 1, home: x.contracts.length > 0 })); setJobs([]); last.current = Date.now(); setHasVault(true); setPhase('app'); anchors.current?.close(); anchors.current = await AnchorStore.open().catch(e => { console.error(e); return null; }); } catch { setPhase('corrupt'); } };
   // Save into the vault after every change.
   useEffect(() => { if (phase !== 'app') return; const t = setTimeout(() => vault.save(slimDb(db)).then(() => setSaveErr(false), () => setSaveErr(true)), 250); return () => clearTimeout(t); }, [db, phase]);
@@ -109,6 +110,7 @@ export function App() {
   })();
   if (pub) return phase === 'boot' ? pub : <SiteChrome>{pub}</SiteChrome>;
 
+  const signOut = async () => { await lock(); auth.clear(); setPhase('signedout'); };
   const has = db.contracts.length > 0, showWs = screen === 'ws' && has;
   // The tutorial step for the screen you're on. It carries on by itself from adding a file to the dashboard.
   const running = screen === 'run' && jobs.length > 0, tutAt = tut === null ? null : showWs ? Math.max(tut, TUT_DASH) : tut >= TUT_DASH ? null : !running ? 0 : jobs.some(j => j.state === 'failed') ? null : 1;
@@ -121,10 +123,11 @@ export function App() {
     {saveErr && <div className="sbar" role="alert" style={{ position: 'fixed', zIndex: 96 }}>This device is out of space for ContraClear. New changes can’t be saved. Export a vault file, then remove old contracts.</div>}
     {showWs ? <Dash key={'dash' + wsKey.n} db={db} setDb={setDb} active={active} setActive={setActive} fileFor={id => files.current.get(id)} onFile={(id, f) => files.current.set(id, f)} onRemove={removeContract} focus={focus} startHome={wsKey.home && !focus} onAdd={() => setScreen('drop')} onLock={lock} onDelete={() => setDel(true)}
         onSample={addSample} onTutorial={() => setTut(TUT_DASH)}
-        onSignOut={async () => { await lock(); auth.clear(); setPhase('signedout'); }} />
+        onSignOut={signOut} />
       : screen === 'run' && jobs.length ? <Processing jobs={jobs} paused={paused} onSkip={() => { skip.current = true; }} onCancel={cancel} onPause={() => setPaused(p => !p)} onOpen={id => openWs(id, !id)} onRetry={retry} onChoose={() => { setJobs([]); setScreen('drop'); }} />
       : <Drop over={over} onTutorial={tutAt === null ? () => setTut(0) : undefined} hasContracts={has} onAdd={add} onBack={() => openWs(undefined, true)} />}
     {tutAt !== null && !over && <Tutorial key={'tut' + tutAt} step={tutAt} onSkip={() => setTut(null)} onBack={() => setTut(tutAt - 1)} onNext={() => setTut(tutAt === TUT_LAST ? null : tutAt + 1)} onSample={addSample} />}
+    {!showWs && !focus && <div className="acct-fix"><Account onSignOut={signOut} /></div>}
     {over && showWs && <div className="ov" style={{ alignItems: 'center', paddingTop: 16, pointerEvents: 'none' }} aria-hidden><div style={{ borderRadius: 24, padding: '40px 56px', background: '#fff', fontSize: 28, fontWeight: 500, boxShadow: '0 24px 60px rgba(0,0,0,.24)' }}>Let go to add it.</div></div>}
     {del && <DeletePanel n={db.contracts.length} onClose={() => setDel(false)} onDelete={async () => { abort.current?.abort(); ocrAbort.current?.abort(); void leaveUpdates(); await vault.destroy(); auth.clear(); net.reset(); setDel(false); setDbRaw(emptyDb()); setHasVault(false); setPhase('deleted'); }} />}
   </>;

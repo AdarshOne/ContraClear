@@ -11,8 +11,9 @@ export const Full = ({ children }: { children: ReactNode }) => <main className="
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export const auth = {
   email: () => localStorage.getItem('cc.email') || '',
-  set(email: string) { localStorage.setItem('cc.email', email); },
-  clear() { localStorage.removeItem('cc.email'); localStorage.removeItem('cc.updates'); },
+  profile: () => ({ name: localStorage.getItem('cc.name') || '', pic: localStorage.getItem('cc.pic') || '' }),
+  set(email: string, name = '', pic = '') { localStorage.setItem('cc.email', email); localStorage.setItem('cc.name', name); localStorage.setItem('cc.pic', pic); },
+  clear() { for (const k of ['cc.email', 'cc.name', 'cc.pic']) localStorage.removeItem(k); localStorage.removeItem('cc.updates'); },
 };
 const Err = ({ children }: { children: ReactNode }) => <p className="pp" role="alert" style={{ maxWidth: 540, display: 'inline-flex', gap: 8, alignItems: 'flex-start' }}><TriangleAlert size={18} aria-hidden style={{ flex: 'none', marginTop: 3 }} />{children}</p>;
 const NOPK = 'Continue without a passkey: your vault is still encrypted, but it opens on this browser without a check, so anyone using this computer account could open it.';
