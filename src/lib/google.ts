@@ -86,8 +86,8 @@ export async function getToken(scope: string, hint?: string): Promise<{ token: s
     return Promise.resolve(!token || !(q.get('scope') || '').split(' ').includes(scope) ? { error: 'Google didn’t give permission, so nothing was added. Try again and allow access when Google asks.' } : (kept.set(scope, { token, until: Date.now() + (+(q.get('expires_in') || 0)) * 1000 }), { token })); });
 }
 
-/** Google Drive's file picker needs an API key too (public, limited to this site and to the Picker). Empty = not set up yet. */
-const PICKER_KEY: string = import.meta.env.VITE_GOOGLE_PICKER_KEY || '', DRIVE = 'drive.';
+/** Google Drive's file picker needs an API key too (public by design, not a secret: in Google Cloud it's limited to this site and to the Picker). Empty = not set up. */
+const PICKER_KEY: string = 'AIzaSyDGPPgOLzeSuxZrJPhqBRc_Z-6ZxBmVVyI', DRIVE = 'drive.';
 export const driveReady = () => googleReady() && !!PICKER_KEY;
 /** Let the person pick files in Drive. Only the files they pick are visible to ContraClear (scope drive.file). */
 export function pickFromDrive(hint?: string): Promise<{ files: File[]; failed: string[] } | { error: string } | null> {
