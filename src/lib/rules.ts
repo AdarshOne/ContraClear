@@ -1,7 +1,8 @@
 // The rules check: deterministic patterns for money, dates, durations and notices.
 // It never guesses. If it can't work something out, the item is "Couldn't verify".
 import type { Item, NotFound, Page } from './types';
-import { DATE_RE, MD_RE, D, addDays, businessOnOrBefore, dow, fmt, iso, monthIndex, nextOccurrence, parseDate, today } from './dates';
+import { dow, fmt, iso, parseDate, today } from './dates';
+import { aboutRenewal, readNotice, readTerm, settle, type Notice } from './renew';
 import { amountEvery, rateOf, dutyDate, dutyIn, everyIn, freqKey } from './recur';
 
 export interface RawPage { n: number; file: string; h: string; paras: string[]; /** OCR confidence 0–1, scanned pages only */ quality?: number }
@@ -22,7 +23,8 @@ export function runRules(raw: RawPage[], prov: string, lines = false): RulesResu
   const all = raw.map(p => p.paras.join('\n')).join('\n');
   const loc = (n: number, sec: string) => (lines ? `line ${n}` : `p. ${n}`) + (sec ? ` · §${sec}` : '');
   // Pass 1: the term, which the renewal maths depends on.
-  let termEnd: Date | null = null, termStart: Date | null = null, termRef = '', list = '';
+  let termEnd: Date | null = null, termStart: Date | null = null, termRef = '', list = '', ctx = '';
+  const renewals: { it: Item; r: Notice }[] = [];
   const add = (p: RawPage, sec: string, quote: string, f: Partial<Item> & Pick<Item, 'kind' | 'sentence' | 'value' | 'who' | 'due' | 'rules'>) => {
     id++; items.push({ id, k: 'o', cal: 0, quote, ref: loc(p.n, sec), qid: 'q' + id, page: p.n, ...f });
   };
@@ -54,26 +56,31 @@ export function runRules(raw: RawPage[], prov: string, lines = false): RulesResu
     });
   };
   // The start date is needed for anniversaries, and may be written after the clauses that use it.
-  for (const p of raw) for (const para of p.paras) if (!termStart) { const m = /(?:begins?|commences?|starts?|effective)\b[^.]{0,60}?\b(?:ends?|expires?|until|through|terminates?)\s+(?:on\s+)?/i.test(para), d = [...para.matchAll(DATE_RE)]; if (m && d.length >= 2) termStart = D(+d[0][3], monthIndex(d[0][1]), +d[0][2]); }
+  for (const p of raw) for (const para of p.paras) if (!termStart) termStart = readTerm(splitLead(para)[1])?.start ?? null;
   for (const p of raw) for (const para of p.paras) {
     const [lead, body] = splitLead(para); const sec = (lead.match(/\d+(?:\.\d+)*/) || [''])[0];
-    if (!/^\s*\(?(?:[a-z]{1,3}|\d{1,2})\)\s/i.test(para)) list = ''; // a list belongs to the line that opened it
+    if (!/^\s*\(?(?:[a-z]{1,3}|\d{1,2})\)\s/i.test(para)) { list = ''; ctx = body; } // a list belongs to the line that opened it
     for (const s0 of sentences(body)) { let s = s0;
       const opens = s.match(/\b((?:The\s+)?[A-Z]\w+(?:\s[A-Z]\w+)?|[Ee]ach party)\s+(?:shall|must|will|agrees\s+to)\s*:/); if (opens) list = opens[1];
       const who = subject(s);
-      // Term: "begins on X and ends on Y"
-      const tm = s.match(/(?:begins?|commences?|starts?|effective)\b[^.]{0,60}?\b(?:ends?|expires?|until|through|terminates?)\s+(?:on\s+)?/i);
-      const dates = [...s.matchAll(DATE_RE)];
-      if (tm && dates.length >= 2 && !termEnd) {
-        const end = D(+dates[1][3], monthIndex(dates[1][1]), +dates[1][2]); termEnd = end; termRef = loc(p.n, sec);
-        add(p, sec, s.replace(/,?\s*unless.*$/i, '').replace(/[.;]$/, ''), { kind: 'date', sentence: `The contract runs until ${fmt(end)}.`, value: fmt(end), who: 'Both parties', due: fmt(end), rules: fmt(end), iso: iso(end), cal: 1, fact: { cls: 'term', iso: iso(end) } });
-        continue;
+      // Term: "begins on X and ends on Y", or a start and a length
+      const tm: ReturnType<typeof readTerm> = termEnd ? null : readTerm(s);
+      if (tm) {
+        const end: Date = tm.end; termEnd = end; termRef = loc(p.n, sec);
+        // The same sentence may go on to say how it renews; that part is its own clause.
+        const tail = aboutRenewal(s.slice(tm.cut)) && readNotice(s.slice(tm.cut), s) ? s.slice(tm.cut).replace(/^[\s,;]+(?:and\s+)?/, '') : '';
+        add(p, sec, (tail ? s.slice(0, tm.cut) : s.replace(/,?\s*unless.*$/i, '')).replace(/[.;]$/, ''), { kind: 'date', sentence: `The contract runs until ${fmt(end)}.`, value: fmt(end), who: 'Both parties', due: fmt(end), rules: fmt(end), iso: iso(end), cal: 1, fact: { cls: 'term', iso: iso(end), ...(tm.months ? { months: tm.months } : {}) },
+          formula: tm.months ? [`Starts ${fmt(tm.start)} (${termRef})`, `Runs ${tm.months % 12 ? `${tm.months} months` : `${tm.months / 12} ${tm.months === 12 ? 'year' : 'years'}`}, so the last day is ${fmt(end)}`] : undefined });
+        if (!tail) continue; s = tail;
       }
-      // Renewal notice: "at least sixty (60) days before the renewal date"
       const dn = daysIn(s);
-      if (dn && /\b(?:before|prior to)\b/i.test(s) && /renew|extend|anniversary/i.test(s + ' ' + body) && /notice|cancel|terminat|writing/i.test(s)) {
-        add(p, sec, s.replace(/[.;]$/, ''), { kind: 'date', sentence: '', value: '', who: who ? `${who} gives notice` : 'Either party gives notice', due: '', rules: `${dn.n} days before renewal`, formula: ['__renew__', String(dn.n)], fact: { cls: 'renewal', days: dn.n } });
-        continue;
+      // Renewal: notice either stops it or is how you renew. Worked out once the end of the term is known.
+      const rn = readNotice(s, `${ctx} ${body}`);
+      if (rn) {
+        const near = `${s} ${body} ${ctx}`, holder = near.match(/\bgrants?\s+(?:to\s+)?(?:the\s+)?([A-Z][a-z]+)/)?.[1] || near.match(/\brequest\s+of\s+the\s+([A-Z][a-z]+)/)?.[1] || near.match(/\b([A-Z][a-z]+)(?:,[^,]{0,80},)?\s+(?:shall\s+have|has|have|is\s+granted|may|wishes|elects|desires|exercises)\b/)?.[1], g = rn.dir === 'option' ? holder : /\breceives?\b/i.test(s) ? '' : /agreement|lease|contract|term\b/i.test(who) ? '' : who;
+        const it: Partial<Item> & Pick<Item, 'kind' | 'sentence' | 'value' | 'who' | 'due' | 'rules'> = { kind: 'date', sentence: '', value: '', who: g ? `${g} gives notice` : rn.dir === 'auto' ? 'Either party gives notice' : 'Whoever wants to renew gives notice', due: '', rules: '' };
+        add(p, sec, s.replace(/[.;]$/, ''), it); renewals.push({ it: items[items.length - 1], r: rn });
+        if (rn.last || rn.on) continue; // with no period, the sentence may still hold an amount
       }
       // Late interest
       const pct = s.match(/(\d+(?:\.\d+)?)\s*%\)?\s*(?:per|a|each)\s+(month|annum|year)/i);
@@ -101,13 +108,12 @@ export function runRules(raw: RawPage[], prov: string, lines = false): RulesResu
       }
     }
   }
-  // Pass 2: work out the real cancel-by date now that the term is known.
-  for (const it of items) if (it.formula && it.formula[0] === '__renew__') {
-    const n = +it.formula[1];
-    if (!termEnd) { it.k = 'r'; it.sentence = `Notice is needed ${n} days before renewal, but the renewal date wasn’t found.`; it.value = 'Not clear'; it.due = 'Renewal date not found'; it.rules = 'not found'; it.formula = undefined; continue; }
-    const renew = addDays(termEnd, 1), rawDay = addDays(renew, -n), b = businessOnOrBefore(rawDay, prov);
-    it.sentence = `To stop it renewing, send written notice by ${fmt(b.date)}.`; it.value = fmt(b.date); it.due = fmt(b.date); it.rules = fmt(b.date); it.iso = iso(b.date); it.cal = 1;
-    it.formula = [`Term ends ${fmt(termEnd)} (${termRef}), so it renews ${fmt(renew)}`, `Notice needed: ${n} days before (${it.ref})`, `${fmt(renew)} minus ${n} days = ${fmt(rawDay)}`, b.note];
+  // Pass 2: work out the last day for notice now that the term is known.
+  const dated = renewals.some(x => x.r.last || x.r.on); let told = false;
+  for (const { it, r } of renewals) {
+    // "There's an option to renew" is said once, and only when no clause gives the deadline.
+    const open = !r.last && !r.on; if (open && (dated || told)) { items.splice(items.indexOf(it), 1); continue; }
+    told ||= open; Object.assign(it, settle(r, termEnd, termRef, it.ref, prov));
   }
   // "Not found" is a real result: say so, with what was searched.
   const pagesWord = `${raw.length} ${lines ? 'lines' : raw.length === 1 ? 'page' : 'pages'}`;

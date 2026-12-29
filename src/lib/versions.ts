@@ -47,7 +47,7 @@ export async function anchorContract(c: Contract, store: AnchorStore, library: C
       if (!ni) { recheck++; continue; }
       used.add(ni.id);
       const before = (prev.hist[oi.id] ?? []).concat();
-      if (m!.status === 'exact' && ni.value === oi.value) {
+      if (m!.status === 'exact' && ni.value === oi.value && (ni.fact?.dir ?? 'auto') === (oi.fact?.dir ?? 'auto')) {
         if (prev.conf[oi.id]) conf[ni.id] = prev.conf[oi.id]; if (prev.dis[oi.id]) dis[ni.id] = true; if (prev.pick[oi.id] !== undefined) pick[ni.id] = prev.pick[oi.id];
         hist[ni.id] = [...before, `${day} · Kept from version ${prev.version ?? 1}: the clause didn’t change`]; kept++;
       } else { hist[ni.id] = [...before, `${day} · Version ${version}: this clause changed. You had ${had.how === 'dismissed' ? 'dismissed it' : `${had.how} ${had.v}`}. Please check it again.`]; recheck++; }

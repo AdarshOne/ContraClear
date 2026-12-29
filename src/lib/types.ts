@@ -21,7 +21,9 @@ export interface Item {
   anchor?: string;
 }
 export type Cls = 'payment' | 'late' | 'tax' | 'term' | 'renewal' | 'cancel' | 'deadline' | 'notice' | 'insurance' | 'duty' | 'other';
-export interface Fact { cls: Cls; amt?: number; /** What the amount covers: 'once', 'monthly', 'quarterly', 'yearly' or a label ("Every 6 months"). */ freq?: string; /** How it's split up, when that differs ("annual fee … in monthly instalments"). */ paid?: string; iso?: string; days?: number; biz?: boolean; pct?: number; tax?: boolean; methods?: string[]; /** How often a duty repeats, and whether a date came with it. */ every?: string; dated?: boolean }
+/** Which way notice works: it stops an automatic renewal, or it's how you renew. */
+export type RenewDir = 'auto' | 'option' | 'unclear';
+export interface Fact { cls: Cls; dir?: RenewDir; /** Notice period of a renewal. */ span?: { n: number; unit: 'day' | 'week' | 'month' | 'year'; biz: boolean }; /** End of the term a renewal counts back from. */ end?: string; /** Length of the term, when the end date is worked out from it. */ months?: number; amt?: number; /** What the amount covers: 'once', 'monthly', 'quarterly', 'yearly' or a label ("Every 6 months"). */ freq?: string; /** How it's split up, when that differs ("annual fee … in monthly instalments"). */ paid?: string; iso?: string; days?: number; biz?: boolean; pct?: number; tax?: boolean; methods?: string[]; /** How often a duty repeats, and whether a date came with it. */ every?: string; dated?: boolean }
 export type DateKind = 'Due' | 'Renewal' | 'Conditional';
 /** Review-panel fields. trigger/condition/action are always exact text from the clause, or empty. */
 export interface Edits { type?: string; dateKind?: DateKind; date?: string; value?: string; who?: string; trigger?: string; condition?: string; action?: string; /** The quote, when the user moved its ends. */ quote?: string; /** Plain-language line and fixed date (ISO), as the user set them. */ title?: string; iso?: string }

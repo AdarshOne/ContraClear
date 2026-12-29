@@ -8,6 +8,7 @@
 // for that value (the written-out words). Anything else waits for the user.
 import type { Cls, Contract, Fact, Item } from './types';
 import { corpus } from './corpus';
+import { directionByWords, spanLabel, spans } from './renew';
 import { amountByWords, everyByWords, freqKey } from './recur';
 import { D, fmt, fromIso, iso, monthIndex } from './dates';
 
@@ -78,6 +79,13 @@ export function reread(f: Fact, q: string): Second {
     if (!isNaN(w) && digits.length && !digits.includes(w)) return { agree: false, v: money(w), note: `The words say ${money(w)} but the figures say ${money(digits[0])}` };
     return { agree: amt === f.amt && (f.cls === 'late' || f.cls === 'insurance' || (fr === f.freq && paid === f.paid)), v, note: amt !== f.amt ? 'Read a different amount' : fr !== f.freq || paid !== f.paid ? `Reads as ${fr === 'once' ? 'a one-time amount' : fr}` : !isNaN(w) ? 'Words and figures match' : 'Re-read from the figures', strong: !isNaN(w) };
   }
+  // A term worked out from its length: read the length and the start date again.
+  if (f.cls === 'term' && f.months) { const p = spans(q).find(x => x.unit === 'year' || x.unit === 'month'), n = p && (p.words ?? p.n) * (p.unit === 'year' ? 12 : 1), clash = !!p && p.words !== undefined && p.words !== p.n; return { agree: n === f.months && !clash && datesIn(q).length === 1, v: p ? spanLabel(p) : 'no length read', note: clash ? `The words say ${p!.words} but the figures say ${p!.n}` : 'Re-read the length of the term', strong: p?.words !== undefined && !clash }; }
+  if (f.cls === 'renewal' && f.span && f.dir) {
+    const w = f.span, all = spans(q).filter(x => x.unit === w.unit && x.biz === w.biz), hit = all.find(x => (x.words ?? x.n) === w.n), clash = all.find(x => x.words !== undefined && x.words !== x.n);
+    if (clash) return { agree: false, v: `${clash.words} ${w.unit}s`, note: `The words say ${clash.words} but the figures say ${clash.n}` };
+    return { agree: !!hit, v: hit ? spanLabel(hit) : all[0] ? spanLabel(all[0]) : 'no period read', note: hit?.words !== undefined ? 'Words and figures match' : hit ? 'Re-read from the figures' : 'Read a different period', strong: hit?.words !== undefined };
+  }
   if (f.iso !== undefined) { const ds = datesIn(q), d = ds[ds.length - 1]; return { agree: d === f.iso, v: d ? fmt(fromIso(d)) : 'no date read', note: d ? 'Last date in the sentence' : 'No date found' }; }
   if (f.days !== undefined) {
     const w = wordsBefore(q, /\(?\d*\)?\s*(?:business\s+|working\s+|calendar\s+)?days/), dg = q.match(/\(?(\d{1,3})\)?\s*(?:business\s+|working\s+|calendar\s+)?days/i), n = !isNaN(w) ? w : dg ? +dg[1] : NaN;
@@ -107,6 +115,8 @@ export function secondCheck(c: Contract, found?: (it: Item) => boolean): { contr
     // An amendment naming this item's section overrides it: show both, newest marked.
     const am = amends.find(a => a.m![1] === secOf(it) && a.it.id !== it.id && a.it.page > it.page);
     if (am && f.amt !== undefined && am.it.fact!.amt !== f.amt) { differ++; const v = money(am.it.fact!.amt!); return { ...it, k: 'y' as const, ai: `${v} (${am.it.ref})`, value: `${it.value} or ${v}`, conf: [{ by: 'Rules check', v: it.value, quote: it.quote, ref: it.ref, qid: it.qid, note: 'Original wording' }, { by: 'On-device AI', v, quote: am.it.quote, ref: am.it.ref, qid: am.it.qid, note: `From ${c.pages.find(p => p.n === am.it.page)?.file || 'a later page'}, which changes §${secOf(it)}` }] }; }
+    // Whether notice renews a contract or stops it has to be read the same way twice. If not, the person decides.
+    if (f.dir && directionByWords(it.quote) !== f.dir) { differ++; return { ...it, k: 'r' as const, ai: 'which way notice works isn’t clear' }; }
     if (it.k === 'r') { differ++; return { ...it, ai: r.v }; }
     if (!r.agree) { differ++; return { ...it, k: 'y' as const, ai: r.v, conf: [{ by: 'Rules check', v: it.value, quote: it.quote, ref: it.ref, qid: it.qid, note: 'Read by pattern' }, { by: 'On-device AI', v: r.v, quote: it.quote, ref: it.ref, qid: it.qid, note: r.note }] }; }
     // The value matches. It only counts as agreed if the classifier also sees the same kind of clause.

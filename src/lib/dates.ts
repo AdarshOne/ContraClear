@@ -44,7 +44,7 @@ export function businessOnOrBefore(d: Date, prov: string): { date: Date; note: s
 export function addBusinessDays(d: Date, n: number, prov: string) { let x = d; while (n > 0) { x = addDays(x, 1); if (!offDay(x, prov)) n--; } return x; }
 const STEP: Record<Recur, number> = { monthly: 1, quarterly: 3, semiannual: 6, yearly: 12 };
 /** The date `n` months after `a`, kept inside the month (Jan 31 + 1 month = Feb 28). */
-const plusMonths = (a: Date, n: number) => { const f = D(a.getFullYear(), a.getMonth() + n, 1); return D(f.getFullYear(), f.getMonth(), Math.min(a.getDate(), D(f.getFullYear(), f.getMonth() + 1, 0).getDate())); };
+export const plusMonths = (a: Date, n: number) => { const f = D(a.getFullYear(), a.getMonth() + n, 1); return D(f.getFullYear(), f.getMonth(), Math.min(a.getDate(), D(f.getFullYear(), f.getMonth() + 1, 0).getDate())); };
 /** Next occurrence on or after `from` of a repeating date, counted from its anchor. */
 export function nextOccurrence(anchorIso: string, recur: Recur | undefined, from: Date): Date {
   const a = fromIso(anchorIso); if (!recur || a >= from) return a;

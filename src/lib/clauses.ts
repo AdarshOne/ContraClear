@@ -2,6 +2,7 @@
 // `toClauses` turns what the reader found in each contract into one plain-language clause per item;
 // everything after it is a pure function of clauses + view state, unit-tested in clauses.test.ts.
 import type { Contract, Item } from './types';
+import { leadDays, spanLabel } from './renew';
 import { agreed } from './types';
 import { parseDate, nextOccurrence, today } from './dates';
 import { clauseOf, quoteOf, sectionOf, articleOf } from './itemview';
@@ -11,7 +12,7 @@ export type CType = typeof TYPES[number];
 export const TYPEDEF: Record<CType, string> = {
   Payment: 'Money one side must pay the other, including late fees.',
   Deadline: 'An action that must happen within a set time or by a set date.',
-  Renewal: 'The contract renews on its own unless someone gives notice first.',
+  Renewal: 'What happens when the term ends: it renews on its own unless someone gives notice, or it renews only if someone asks in time.',
   Cancellation: 'A side can end the contract early by giving notice.',
   'End date': 'The date the contract or project ends or expires.',
   Liability: 'A limit on who pays, and how much, if something goes wrong.',
@@ -96,9 +97,13 @@ function windowIn(s: string): { days: number; label: string; phrase: string; at:
 export function triggersOf(it: Item, clause: string, type: CType, who: string): Trigger[] {
   const q = it.quote, s = clause || q, out: Trigger[] = [];
   // Before a date: the renewal notice deadline the rules check already worked out.
-  if (it.fact?.cls === 'renewal' && it.fact.days && it.iso) {
+  if (it.fact?.cls === 'renewal' && it.iso && (it.fact.dir === 'option' || it.fact.dir === 'unclear')) {
+    const opt = it.fact.dir === 'option', sp = it.fact.span ? `${spanLabel(it.fact.span)} before` : `By ${full(it.iso)}`;
+    out.push({ kind: 'before', if: it.fact.end ? `The term ends ${full(it.fact.end)}` : 'The term ends', then: opt ? 'Send notice to renew' : 'Read the clause, then send notice', who, days: leadDays(it) ?? 0, win: sp, phrase: sp, anchor: it.fact.end || it.iso, next: it.iso, miss: opt ? 'The option to renew is lost and the contract ends' : undefined }); return out;
+  }
+  if (it.fact?.cls === 'renewal' && (it.fact.days || it.fact.span) && it.iso) {
     const rs = it.formula?.[0]?.split(/renews\s+/)[1] || '', rm = rs.match(/^([A-Z][a-z]{2})[a-z]*\.? (\d{1,2}), (\d{4})/), renew = rm ? new Date(+rm[3], MN.findIndex(x => x.startsWith(rm[1])), +rm[2], 12) : parseDate(rs);
-    out.push({ kind: 'before', if: renew ? `It renews ${it.formula![0].split(/renews\s+/)[1]}` : 'It renews', then: 'Send notice not to renew', who, days: it.fact.days, win: `${it.fact.days} days before`, phrase: `${it.fact.days} days before`, anchor: renew ? isoOf(renew) : it.iso, next: it.iso, miss: 'It renews for another term' });
+    out.push({ kind: 'before', if: renew ? `It renews ${it.formula![0].split(/renews\s+/)[1]}` : 'It renews', then: 'Send notice not to renew', who, days: leadDays(it) ?? it.fact.days, win: it.fact.span ? `${spanLabel(it.fact.span)} before` : `${it.fact.days} days before`, phrase: it.fact.span ? `${spanLabel(it.fact.span)} before` : `${it.fact.days} days before`, anchor: renew ? isoOf(renew) : it.iso, next: it.iso, miss: 'It renews for another term' });
     return out;
   }
   // A repeating duty the reader already worked out.

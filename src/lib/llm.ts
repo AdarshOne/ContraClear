@@ -37,7 +37,7 @@ For the clause you are given, return up to 4 items. Use these kinds:
 - late_fee: interest or a fee for paying late.
 - tax: who pays sales tax (GST/HST/PST/QST) on top of fees.
 - term: when the agreement starts and ends (put the END date in date.fixed).
-- renewal: automatic or optional renewal and the notice needed to stop it.
+- renewal: automatic or optional renewal and the notice needed to stop it or to use the option.
 - termination: a right to end the agreement, and the notice or fee it needs.
 - deadline: something that must be done within a time limit.
 - notice: how formal notices must be sent (methods).
@@ -50,7 +50,7 @@ Rules:
 3. amount: the number only (4500 for "$4,500.00"). percent: the number only (1.5 for "1.5%").
 4. date.type: "fixed" for a calendar date (YYYY-MM-DD in date.fixed); "relative" for a time counted from an event ("30 days after delivery": anchor "delivery", offset 30, unit "days", direction "after"); "recurring" for a repeating due day ("the first day of each month": day_of_period 1, with frequency "monthly").
 5. Use unit "business_days" only when the clause says business or working days.
-6. renewal: automatic is true only if it renews without anyone acting. notice_days is the notice needed to stop it.
+6. renewal: automatic is true only if it renews without anyone acting. If someone must act or give notice to renew (an option), automatic is false. notice_days is the notice needed to stop it, or to renew when it is an option.
 7. trigger and consequence: short plain phrases taken from the clause, for kind "condition" (and for termination rights that depend on an event).
 8. who and to_whom: the party names as the clause uses them ("Client", "Provider", "Tenant").
 9. summary: one plain sentence a 13-year-old understands, starting with who must do what.
@@ -115,7 +115,7 @@ export function agrees(it: Item, x: LlmItem): boolean {
   if (f.every) { const w = ({ 'Every month': 'monthly', 'Every quarter': 'quarterly', 'Every year': 'yearly' } as Record<string, string>)[f.every]; return w ? x.frequency === w : x.frequency === 'none'; }
   if (f.pct !== undefined) return x.percent === f.pct;
   if (f.cls === 'term') return x.date.fixed === f.iso;
-  if (f.cls === 'renewal') return (x.renewal?.notice_days ?? x.date.offset) === f.days;
+  if (f.cls === 'renewal') { if (x.renewal && f.dir && x.renewal.automatic !== (f.dir === 'auto')) return false; return f.span && f.span.unit !== 'day' ? x.date.offset === f.span.n && x.date.unit.startsWith(f.span.unit) : (x.renewal?.notice_days ?? x.date.offset) === f.days; }
   if (f.days !== undefined) return x.date.offset === f.days && (f.biz === undefined || (x.date.unit === 'business_days') === f.biz);
   if (f.tax) return x.kind === 'tax';
   if (f.methods) { const m = x.methods.map(s => s.toLowerCase()); return f.methods.every(w => m.some(s => s.includes(w))); }
