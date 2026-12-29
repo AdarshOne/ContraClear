@@ -1,7 +1,7 @@
 // The main screen, per CONTRACLEAR-HANDOFF.md: sidebar (views + files), clause list / timeline / triggers, inspector.
 // Derivations live in src/lib/clauses.ts; this file is layout and wiring.
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, ChevronDown, ChevronRight, ChevronUp, Files, Download, FileText, Info, Pencil, Plus, Repeat, Trash2, TriangleAlert, Upload, X, Zap, Check, Search, Calendar, KeyRound, RotateCcw } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronRight, ChevronUp, Files, FileText, Info, Pencil, Plus, Repeat, Trash2, TriangleAlert, Upload, X, Zap, Check, Search, RotateCcw } from 'lucide-react';
 import type { Contract, Db, Edits } from '../lib/types';
 import { isNeed } from '../lib/types';
 import { KIND, TYPES, TYPEDEF, everyOf, base, bySegment, counts, dueOf, dayDiff, full, groupList, hay, inView, nextReview, rel, short, sorted, timeline, toClauses, trigDue, trigDueText, triggerGroups, addIso, type Clause, type CType, type View } from '../lib/clauses';
@@ -9,7 +9,7 @@ import { addPicked, clauseOf, quoteOf } from '../lib/itemview';
 import { iso as isoOf, today as todayD } from '../lib/dates';
 import { download, toCsv, calEvents } from '../lib/exporters';
 import { clearSecond, secondCheck } from '../lib/second';
-import { Account } from './Account';
+import type { Exports } from './Account';
 import { DocViewer } from './DocViewer';
 import { GlinerPanel } from './GlinerPanel';
 import { LlmPanel } from './LlmPanel';
@@ -20,7 +20,7 @@ import { Divider, FileName, MenuBox } from './menu';
 import { CalendarPanel, EnginePanel, FilesPanel, SharePanel } from './Panels';
 import '../styles/dash.css';
 
-interface Props { db: Db; setDb: (f: (d: Db) => Db) => void; active: string; setActive: (id: string) => void; fileFor: (id: string) => File | undefined; onFile: (id: string, f: File) => void; onRemove: (id: string) => void; focus?: boolean; startHome?: boolean; onAdd: () => void; onLock: () => void; onSample: () => void; onDelete: () => void; onSignOut: () => void; onTutorial: () => void }
+interface Props { db: Db; setDb: (f: (d: Db) => Db) => void; active: string; setActive: (id: string) => void; fileFor: (id: string) => File | undefined; onFile: (id: string, f: File) => void; onRemove: (id: string) => void; focus?: boolean; startHome?: boolean; onAdd: () => void; onLock: () => void; onSample: () => void; onDelete: () => void; onSignOut: () => void; onTutorial: () => void; covered: boolean; account: (x: Exports) => React.ReactNode }
 const store = { get: <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set: (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform), MOD = MAC ? '⌘' : 'Ctrl ';
 const Warn = () => <TriangleAlert className="d-warn" size={16} strokeWidth={2} role="img" aria-label="Needs review" />;
@@ -36,7 +36,7 @@ const Row = memo(function Row({ c, idx, sel, showFile, nick, onPick, onOpen, onM
   </tr>;
 });
 
-export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, focus = false, startHome, onAdd, onLock, onSample, onDelete, onSignOut, onTutorial }: Props) {
+export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, focus = false, startHome, onAdd, onLock, onSample, onDelete, onSignOut, onTutorial, covered, account }: Props) {
   const cs = db.contracts, TODAY = isoOf(todayD());
   const [v, setV0] = useState<View>(() => ({ view: store.get('cc.view', 'list' as View['view']), file: !startHome && active && cs.some(x => x.id === active) && cs.length > 1 ? active : 'all', q: '', types: [], status: 'all', sort: store.get('cc.sort', { key: '', dir: 'asc' } as View['sort']), groupBy: store.get('cc.group', 'file'), bin: false }));
   const set = (p: Partial<View>) => setV0(o => ({ ...o, ...p }));
@@ -44,7 +44,7 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
   const [lw, setLw0] = useState(() => store.get('cc.lw2', 244)), [rw, setRw0] = useState(() => store.get('cc.rw2', 360)); const setLw = (n: number) => { setLw0(n); store.set('cc.lw2', n); }, setRw = (n: number) => { setRw0(n); store.set('cc.rw2', n); };
   useEffect(() => { document.documentElement.style.setProperty('--rw', rw + 'px'); }, [rw]); // the scan status card sits beside this pane
   const [ctx, setCtx] = useState<{ clause?: string; file?: string; x: number; y: number } | null>(null), finder = useRef<HTMLInputElement>(null), back = useRef<HTMLElement | null>(null);
-  const [pick, setPick] = useState(''), [menu, setMenu] = useState(false), [exp, setExp] = useState(false);
+  const [pick, setPick] = useState(''), [menu, setMenu] = useState(false);
   const [fold, setFold0] = useState<Record<string, boolean>>(() => store.get('cc.fold', {})); const setFold = (f: Record<string, boolean>) => { setFold0(f); store.set('cc.fold', f); };
   const [dlg, setDlg] = useState<{ key: string; i: number; date: string } | null>(null);
   const [pv, setPv] = useState<{ cid: string; page: number; quote: string; edit?: number; all?: boolean } | null>(null), [, bump] = useState(0);
@@ -110,8 +110,8 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
   const openEdit = (c: Clause) => { const x = CT(c.cid), it = x?.items.find(i => i.id === c.id); if (!x || !it || x.scanning) return; if (!canPreview(x)) return say('This was pasted text, so there is no original to edit against.'); setPv({ cid: c.cid, page: it.page, quote: quoteOf(x, it), edit: c.id }); };
   const openDoc = (c: Clause) => { const x = CT(c.cid); if (canPreview(x)) setPv({ cid: c.cid, page: c.page, quote: c.hl }); else say('This was pasted text, so there is no document to open.'); };
   const viewAll = (c?: Clause) => { const x = c ? CT(c.cid) : px; if (x) setPv({ cid: x.id, page: c?.page ?? 1, quote: '', all: true }); };
-  const openCal = () => { setExp(false); if (focus) return say('Calendar is hidden in testing mode.'); const left = cs.reduce((k, x) => k + x.items.filter(i => isNeed(x, i.id)).length, 0); if (left) return say(`Review ${left} more first. Dates go to a calendar only after review.`); if (!calEvents(cs).length) return say('No confirmed dates to add yet.'); setPanel('cal'); };
-  const exportCsv = () => { setExp(false); download('ContraClear.csv', toCsv(cs), 'text/csv'); say(`CSV saved: ${all.filter(c => !c.dismissed).length} clauses with their quotes and pages.`); };
+  const openCal = () => { if (focus) return say('Calendar is hidden in testing mode.'); const left = cs.reduce((k, x) => k + x.items.filter(i => isNeed(x, i.id)).length, 0); if (left) return say(`Review ${left} more first. Dates go to a calendar only after review.`); if (!calEvents(cs).length) return say('No confirmed dates to add yet.'); setPanel('cal'); };
+  const exportCsv = () => { download('ContraClear.csv', toCsv(cs), 'text/csv'); say(`CSV saved: ${all.filter(c => !c.dismissed).length} clauses with their quotes and pages.`); };
   const pickEngine = (e: 'rules' | 'device' | 'gliner' | 'llm') => {
     if (e === 'llm' || e === 'gliner') return setPanel(e); if (e === db.settings.eng) return;
     const next = cs.map(x0 => { const x = clearSecond(x0); return e === 'rules' ? x : secondCheck(x).contract; });
@@ -125,9 +125,9 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
   const key = useRef<(e: KeyboardEvent) => void>(() => { });
   key.current = e => {
     const k = e.key, mod = e.metaKey || e.ctrlKey, tag = (e.target as HTMLElement)?.tagName || '';
-    if (mod && (k === 'k' || k === 'K')) { e.preventDefault(); cmd ? closeCmd() : !(dlg || pv || panel || askDel) && openCmd(); return; }
-    if (k === 'Escape') { if (menu || exp || cmd) { e.preventDefault(); setMenu(false); setExp(false); if (cmd) closeCmd(); } else if ((e.target as HTMLElement) === finder.current && v.q) { e.preventDefault(); set({ q: '' }); } return; }
-    if (cmd || dlg || pv || panel || askDel || menu || exp || ctx) return;
+    if (mod && (k === 'k' || k === 'K')) { e.preventDefault(); cmd ? closeCmd() : !(covered || dlg || pv || panel || askDel) && openCmd(); return; }
+    if (k === 'Escape') { if (menu || cmd) { e.preventDefault(); setMenu(false); if (cmd) closeCmd(); } else if ((e.target as HTMLElement) === finder.current && v.q) { e.preventDefault(); set({ q: '' }); } return; }
+    if (cmd || dlg || pv || panel || askDel || menu || ctx || covered) return;
     if (mod && !e.shiftKey && (k === 'f' || k === 'F')) { e.preventDefault(); finder.current?.focus(); finder.current?.select(); return; }
     if (mod && !e.shiftKey && (k === 'z' || k === 'Z') && tag !== 'INPUT' && tag !== 'TEXTAREA') { e.preventDefault(); undoLast(); return; }
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || mod || e.altKey) return;
@@ -143,7 +143,7 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
   const cmds: [string, () => void][] = [['Add files', onAdd], ['Export: CSV', exportCsv], ['Export: calendar file (.ics)…', openCal], ['Export: encrypted vault file, or import one…', () => setPanel('share')],
     ['Read with: rules only', () => pickEngine('rules')], ['Read with: quick on-device model (no download)', () => pickEngine('device')], ['Read with: GLiNER on-device reader (192 MB once, fast)…', () => pickEngine('gliner')], ['Read with: on-device AI model, Qwen3.5 4B (2.4 GB once)…', () => pickEngine('llm')],
     ['What happens to my files?', () => setPanel('files')], ['Show the tutorial', onTutorial], ...(onList() ? [['Stop email updates', async () => say(await leaveUpdates() ? 'You’re off the list and your address is deleted.' : 'You’ll come off the list as soon as you’re back online.')] as [string, () => void]] : []), ...(binN ? [['Open the recycle bin', () => set({ bin: true, file: 'all', view: 'list' })] as [string, () => void]] : []),
-    ...(cs.some(x => x.sample) ? [] : [['Open the sample contract', onSample] as [string, () => void]]), ...(focus ? [] : [['Lock vault', onLock], ['Sign out', onSignOut], ['Delete everything on this device…', onDelete]] as [string, () => void][])];
+    ...(cs.some(x => x.sample) ? [] : [['Open the sample contract', onSample] as [string, () => void]]), ...(focus ? [] : [['Lock vault', onLock], ['Sign out', onSignOut], ['Delete account…', onDelete]] as [string, () => void][])];
   const cq = cmd?.q.trim().toLowerCase() || '';
   const cRes = cq.length > 1 ? all.filter(c => !c.dismissed && hays.get(c.key)!.includes(cq)).slice(0, 6) : [];
   const cRows: { t: string; sub?: string; run: () => void; g: string }[] = [...cRes.map(c => ({ g: 'Clauses', t: c.title, sub: `${c.type} · ${nick(c.cid)} ${c.sec}`, run: () => { set({ file: 'all', view: 'list', bin: false, q: '', types: [], status: 'all' }); setTimeout(() => pickKey(c.key), 0); } })), ...cmds.filter(([t]) => !cq || t.toLowerCase().includes(cq)).map(([t, run]) => ({ g: 'Commands', t, run }))];
@@ -185,7 +185,7 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
   const title = v.bin ? 'Recycle bin' : v.file === 'all' ? 'All contracts' : CT(v.file)?.name || 'All contracts';
   const pvc = pv ? CT(pv.cid) : undefined, pvIt = pv?.edit && pvc ? pvc.items.find(i => i.id === pv.edit) : undefined;
 
-  const busy = !!(pv || panel || dlg || cmd || askDel);
+  const busy = !!(covered || pv || panel || dlg || cmd || askDel);
   useEffect(() => { document.title = `${title} – ContraClear`; return () => { document.title = 'ContraClear'; }; }, [title]);
   const onMenu = (k: string, x: number, y: number) => { setPick(k); setCtx({ clause: k, x, y }); };
   const openKey = (k: string) => { const c = byKey.get(k); if (c) openDoc(c); };
@@ -197,13 +197,6 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
     <header className="d-head" inert={busy}>
       <span className="d-wm"><Logo height={24} /></span>
       <h1>{title}</h1>
-      <div className="d-rel"><button className="d-pill" onClick={() => setExp(!exp)} aria-haspopup="menu" aria-expanded={exp}><Download size={16} aria-hidden />Export</button>
-        {exp && <MenuBox label="Export" className="d-exp" onClose={() => setExp(false)}>
-          <button className="d-mi" role="menuitem" onClick={exportCsv}><FileText size={18} aria-hidden /><span><b>CSV</b><small>Every clause with its quote and page.</small></span></button>
-          {!focus && <button className="d-mi" role="menuitem" onClick={openCal}><Calendar size={18} aria-hidden /><span><b>Calendar file (.ics)</b><small>Dates you’ve reviewed, with a preview first.</small></span></button>}
-          <button className="d-mi" role="menuitem" onClick={() => { setExp(false); setPanel('share'); }}><KeyRound size={18} aria-hidden /><span><b>Encrypted vault file</b><small>A backup, or to share with a teammate. Import one here too.</small></span></button>
-        </MenuBox>}
-      </div>
     </header>
     <div className="d-body" inert={busy}>
       <nav className="d-side" aria-label="Files">
@@ -217,7 +210,7 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
         <button className="d-nav d-add" onClick={onAdd}><Plus size={18} aria-hidden />Add files</button>
         {binN > 0 && <button className={'d-nav d-add' + (v.bin ? ' on' : '')} aria-pressed={v.bin} onClick={() => set({ bin: !v.bin, file: 'all', view: 'list', status: 'all' })}><Trash2 size={18} aria-hidden />Recycle bin<span className="d-mute" style={{ marginLeft: 'auto' }}>{binN}</span></button>}
         <div className="d-priv">Files stay on this device. <button onClick={() => setPanel('files')}>How it works</button></div>
-        {!focus && <Account onSignOut={onSignOut} />}
+        {account({ csv: exportCsv, cal: focus ? undefined : openCal, file: () => setPanel('share') })}
       </nav>
       <Divider label="Resize the files list" side="left" w={lw} set={setLw} def={244} min={208} max={360} />
 

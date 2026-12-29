@@ -11,7 +11,8 @@ import { iso, today } from './lib/dates';
 import { auth, Locked, Notice, Setup, Welcome } from './ui/Gate';
 import { Drop, Processing, type Job } from './ui/Add';
 import { ScanStatus } from './ui/ScanStatus';
-import { Account } from './ui/Account';
+import { Account, MethodsPanel, type Exports } from './ui/Account';
+import { openProfile, type Profile } from './lib/profile';
 import { Dash } from './ui/Dash';
 import { Tutorial, TUT_DASH, TUT_LAST } from './ui/Tutorial';
 import { DeletePanel } from './ui/Panels';
@@ -39,6 +40,8 @@ export function App() {
   const [over, setOver] = useState(false); const [del, setDel] = useState(false); const [count, setCount] = useState(0); const [saveErr, setSaveErr] = useState(false); const last = useRef(Date.now());
 
   const [focus, setFocus] = useState(false), [googleErr, setGoogleErr] = useState('');
+  const [profile, setProfile0] = useState<Profile>({}), [methods, setMethods] = useState(false), [clash, setClash] = useState('');
+  const setProfile = (p: Profile) => { setProfile0(p); void vault.saveProfile(p); if (!p.google && !p.email) auth.clear(); };
   // Clause anchors live in their own store, encrypted with the vault's key; open while the vault is open.
   const anchors = useRef<AnchorStore | null>(null);
   // Original files, kept in memory only for this session so Preview can show them. Never saved.
@@ -48,11 +51,11 @@ export function App() {
   const undoRemove = () => { if (!removed) return; const { c, at } = removed; setDb(d => { const l = [...d.contracts]; l.splice(at, 0, c); return { ...d, contracts: l }; }); setActive(c.id); setRemoved(null); setScreen('ws'); };
   const bypass = async () => { localStorage.setItem('cc.dev', '1'); vault.useDb('contraclear-dev'); try { if ((await vault.status()) === 'none') await vault.create('Testing', true); else await vault.unlock(); setFocus(true); await enter(); } catch { setPhase('corrupt'); } };
   const exitDev = () => { localStorage.removeItem('cc.dev'); vault.lock(); location.reload(); };
-  useEffect(() => { (async () => { if (!vault.supported()) return setPhase('unsupported'); if (localStorage.getItem('cc.dev') === '1') return bypass(); const st = await vault.status(); if (st === 'blocked') return setPhase('blocked'); setHasVault(st === 'locked'); const g = await fromGoogle; if (g && 'email' in g) { auth.set(g.email, g.name, g.pic); if (g.updates) void joinUpdates(g.email, 'google'); } else { void syncUpdates(); if (g) setGoogleErr(g.error); } setPhase(!auth.email() || (g && 'error' in g) ? 'welcome' : st === 'none' ? 'setup' : 'locked'); })(); }, []);
-  const enter = async () => { try { const d = await vault.load<Db>(); const x = d ? { ...emptyDb(), ...d, settings: { ...emptyDb().settings, ...d.settings } } : emptyDb(); setDbRaw(x); setActive(x.contracts[0]?.id || ''); setScreen(x.contracts.length ? 'ws' : 'drop'); setWsKey(k => ({ n: k.n + 1, home: x.contracts.length > 0 })); setJobs([]); last.current = Date.now(); setHasVault(true); setPhase('app'); anchors.current?.close(); anchors.current = await AnchorStore.open().catch(e => { console.error(e); return null; }); } catch { setPhase('corrupt'); } };
+  useEffect(() => { (async () => { if (!vault.supported()) return setPhase('unsupported'); if (localStorage.getItem('cc.dev') === '1') return bypass(); const st = await vault.status(); if (st === 'blocked') return setPhase('blocked'); setHasVault(st === 'locked'); const g = await fromGoogle; if (g && 'email' in g) { auth.set(g.email, 'google', g.name, g.pic); if (g.updates) void joinUpdates(g.email, 'google'); } else { void syncUpdates(); if (g) setGoogleErr(g.error); } setPhase(!auth.email() || (g && 'error' in g) ? 'welcome' : st === 'none' ? 'setup' : 'locked'); })(); }, []);
+  const enter = async () => { try { const d = await vault.load<Db>(); const x = d ? { ...emptyDb(), ...d, settings: { ...emptyDb().settings, ...d.settings } } : emptyDb(); setDbRaw(x); setActive(x.contracts[0]?.id || ''); setScreen(x.contracts.length ? 'ws' : 'drop'); setWsKey(k => ({ n: k.n + 1, home: x.contracts.length > 0 })); setJobs([]); last.current = Date.now(); setHasVault(true); if (localStorage.getItem('cc.dev') !== '1') { const m = await openProfile(); setProfile0(m.profile); setClash(m.clash || ''); if (m.clash && m.profile.google) auth.set(m.profile.google.email, 'google', m.profile.google.name, m.profile.google.pic); else if (m.clash) auth.set(m.clash, 'email'); } setPhase('app'); anchors.current?.close(); anchors.current = await AnchorStore.open().catch(e => { console.error(e); return null; }); } catch { setPhase('corrupt'); } };
   // Save into the vault after every change.
   useEffect(() => { if (phase !== 'app') return; const t = setTimeout(() => vault.save(slimDb(db)).then(() => setSaveErr(false), () => setSaveErr(true)), 250); return () => clearTimeout(t); }, [db, phase]);
-  const lock = async () => { abort.current?.abort(); ocrAbort.current?.abort(); try { await vault.save(slimDb(dbRef.current)); } catch { /* shown by saveErr */ } vault.lock(); files.current.clear(); anchors.current?.close(); anchors.current = null; setDbRaw(emptyDb()); setJobs([]); setCount(0); setPhase('locked'); };
+  const lock = async () => { abort.current?.abort(); ocrAbort.current?.abort(); try { await vault.save(slimDb(dbRef.current)); } catch { /* shown by saveErr */ } vault.lock(); files.current.clear(); anchors.current?.close(); anchors.current = null; setDbRaw(emptyDb()); setJobs([]); setCount(0); setProfile0({}); setMethods(false); setDel(false); setClash(''); setPhase('locked'); };
   // Auto-lock after idle, with a quiet countdown for the last minute.
   useEffect(() => { if (phase !== 'app' || focus) return; const bump = () => { last.current = Date.now(); }; const ev = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const; ev.forEach(e => addEventListener(e, bump, { passive: true })); const t = setInterval(() => { const left = (LOCK_MS[dbRef.current.settings.lock] || 9e5) - (Date.now() - last.current); if (left <= 0) lock(); else setCount(left <= 6e4 ? Math.ceil(left / 1000) : 0); }, 1000); return () => { ev.forEach(e => removeEventListener(e, bump)); clearInterval(t); }; }, [phase, focus]);
 
@@ -101,7 +104,7 @@ export function App() {
     if (phase === 'unsupported') return <Notice title="This browser can’t run ContraClear." body="It needs secure storage that this browser doesn’t have. Try the latest Chrome, Edge, Firefox or Safari." />;
     if (phase === 'blocked') return <Notice title="This browser is blocking storage." body="Private windows and some settings stop ContraClear from saving your vault. Open a normal window, or allow site data for this page."><button className="b pri" onClick={() => location.reload()}>Try again</button></Notice>;
     if (phase === 'corrupt') return <Notice title="This vault can’t be read." body="Its data on this device is damaged. You can start a new vault, then import a vault file if you exported one."><button className="b pri" onClick={async () => { await vault.destroy(); setHasVault(false); setPhase('setup'); }}>Start a new vault</button></Notice>;
-    if (phase === 'deleted') return <Notice title="Everything is deleted." body="Your vault and email record are gone."><button className="b pri" autoFocus onClick={() => setPhase('welcome')}>Start again</button></Notice>;
+    if (phase === 'deleted') return <Notice title="Your account is deleted." body="Your contracts, your profile and your vault are gone from this device."><button className="b pri" autoFocus onClick={() => setPhase('welcome')}>Start again</button></Notice>;
     if (phase === 'signedout') return <Notice title="You’ve been signed out." body="Your vault is safe and still locked on this device."><button className="b pri" autoFocus onClick={() => setPhase('welcome')}>Sign in again</button></Notice>;
     if (phase === 'welcome') return <Welcome googleErr={googleErr} onBypass={DEV_OK ? bypass : undefined} hasVault={hasVault} onDone={() => setPhase(hasVault ? 'locked' : 'setup')} onPasskey={async () => { if (!hasVault) return setPhase('setup'); try { await vault.unlock(); await enter(); } catch (e: any) { if (e.message === 'legacy') return setPhase('locked'); if (e.message === 'corrupt') return setPhase('corrupt'); return e.message === 'wrong' ? 'That passkey didn’t open this vault. Use the passkey you made for ContraClear.' : 'The passkey check was cancelled. Nothing changed.'; } }} />;
     if (phase === 'setup') return <Setup onReady={enter} />;
@@ -111,6 +114,7 @@ export function App() {
   if (pub) return phase === 'boot' ? pub : <SiteChrome>{pub}</SiteChrome>;
 
   const signOut = async () => { await lock(); auth.clear(); setPhase('signedout'); };
+  const account = (exports?: Exports) => <Account profile={profile} testing={focus} exports={exports} onMethods={() => setMethods(true)} onSignOut={focus ? exitDev : signOut} onDelete={() => setDel(true)} />;
   const has = db.contracts.length > 0, showWs = screen === 'ws' && has;
   // The tutorial step for the screen you're on. It carries on by itself from adding a file to the dashboard.
   const running = screen === 'run' && jobs.length > 0, tutAt = tut === null ? null : showWs ? Math.max(tut, TUT_DASH) : tut >= TUT_DASH ? null : !running ? 0 : jobs.some(j => j.state === 'failed') ? null : 1;
@@ -118,16 +122,17 @@ export function App() {
   return <>
     {removed && <div className="toast" role="status">Removed {removed.c.files[0] || removed.c.name} and everything found in it.<button className="toast-b" onClick={undoRemove}>Undo</button></div>}
     {screen !== 'run' && <ScanStatus jobs={jobs.filter(j => j.input.ocr && (j.state === 'reading' || j.state === 'waiting' || j.state === 'failed'))} contracts={db.contracts} onStop={j => j.state === 'reading' ? ocrAbort.current?.abort() : patch(j.id, { state: 'cancelled' })} onDismiss={j => patch(j.id, { state: 'cancelled' })} onOpen={id => { setActive(id); }} />}
-    {focus && <div className="devpill" role="status">Testing mode: sign-in skipped<button className="lk" onClick={exitDev}>Exit</button></div>}
+    {clash && <div className="toast" role="status">This profile is linked to {clash}, so it stays that way.<button className="toast-b" onClick={() => { setClash(''); setMethods(true); }}>Change</button><button className="toast-b" onClick={() => setClash('')}>OK</button></div>}
     {count > 0 && <div className="sbar" role="status" style={{ position: 'fixed', zIndex: 96 }}>Locking in <b className="num">0:{String(count).padStart(2, '0')}</b> because you’ve been away.<button className="b" onClick={() => { last.current = Date.now(); setCount(0); }}>Stay unlocked</button></div>}
     {saveErr && <div className="sbar" role="alert" style={{ position: 'fixed', zIndex: 96 }}>This device is out of space for ContraClear. New changes can’t be saved. Export a vault file, then remove old contracts.</div>}
     {showWs ? <Dash key={'dash' + wsKey.n} db={db} setDb={setDb} active={active} setActive={setActive} fileFor={id => files.current.get(id)} onFile={(id, f) => files.current.set(id, f)} onRemove={removeContract} focus={focus} startHome={wsKey.home && !focus} onAdd={() => setScreen('drop')} onLock={lock} onDelete={() => setDel(true)}
         onSample={addSample} onTutorial={() => setTut(TUT_DASH)}
-        onSignOut={signOut} />
+        onSignOut={signOut} covered={del || methods} account={x => account(x)} />
       : screen === 'run' && jobs.length ? <Processing jobs={jobs} paused={paused} onSkip={() => { skip.current = true; }} onCancel={cancel} onPause={() => setPaused(p => !p)} onOpen={id => openWs(id, !id)} onRetry={retry} onChoose={() => { setJobs([]); setScreen('drop'); }} />
       : <Drop over={over} onTutorial={tutAt === null ? () => setTut(0) : undefined} hasContracts={has} onAdd={add} onBack={() => openWs(undefined, true)} />}
     {tutAt !== null && !over && <Tutorial key={'tut' + tutAt} step={tutAt} onSkip={() => setTut(null)} onBack={() => setTut(tutAt - 1)} onNext={() => setTut(tutAt === TUT_LAST ? null : tutAt + 1)} onSample={addSample} />}
-    {!showWs && !focus && <div className="acct-fix"><Account onSignOut={signOut} /></div>}
+    {!showWs && <div className="acct-fix">{account()}</div>}
+    {methods && <MethodsPanel profile={profile} setProfile={setProfile} onClose={() => setMethods(false)} />}
     {over && showWs && <div className="ov" style={{ alignItems: 'center', paddingTop: 16, pointerEvents: 'none' }} aria-hidden><div style={{ borderRadius: 24, padding: '40px 56px', background: '#fff', fontSize: 28, fontWeight: 500, boxShadow: '0 24px 60px rgba(0,0,0,.24)' }}>Let go to add it.</div></div>}
     {del && <DeletePanel n={db.contracts.length} onClose={() => setDel(false)} onDelete={async () => { abort.current?.abort(); ocrAbort.current?.abort(); void leaveUpdates(); await vault.destroy(); auth.clear(); net.reset(); setDel(false); setDbRaw(emptyDb()); setHasVault(false); setPhase('deleted'); }} />}
   </>;

@@ -5,4 +5,6 @@ import '@fontsource-variable/source-serif-4';
 import './styles/tokens.css';
 import './styles/app.css';
 import { App } from './App';
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+import { handBack } from './lib/google';
+if (handBack()) document.getElementById('root')!.textContent = 'You can close this window and go back to ContraClear.';
+else createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

@@ -8,7 +8,7 @@ const { chromium } = require('playwright'); const AxeBuilder = require('@axe-cor
   await p.getByRole('button', { name: 'Sort' }).click(); await p.waitForTimeout(200); await scan('sort'); await p.keyboard.press('Escape');
   await p.getByRole('tab', { name: 'Timeline' }).or(p.getByRole('button', { name: 'Timeline' })).first().click(); await p.waitForTimeout(300); await scan('timeline');
   await p.getByRole('tab', { name: 'Triggers' }).or(p.getByRole('button', { name: 'Triggers' })).first().click(); await p.waitForTimeout(300); await scan('triggers');
-  await p.getByRole('button', { name: 'Export' }).click(); await p.waitForTimeout(200); await scan('export'); await p.keyboard.press('Escape');
+  await p.getByRole('button', { name: /^Account/ }).click(); await p.waitForTimeout(200); await scan('export'); await p.keyboard.press('Escape');
   await p.keyboard.press('Control+k'); await p.waitForTimeout(300); await scan('commands'); await p.keyboard.press('Escape');
   await p.locator('.d-bz').first().click(); await p.waitForTimeout(300); await scan('happened dialog'); await p.keyboard.press('Escape');
   await p.locator('.d-tl').first().click({ button: 'right' }); await p.waitForTimeout(200); await scan('right-click menu'); await p.keyboard.press('Escape');

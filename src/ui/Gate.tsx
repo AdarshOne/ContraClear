@@ -8,19 +8,21 @@ import { Logo } from './Logo';
 import { download } from '../lib/exporters';
 import { googleReady, startGoogle } from '../lib/google';
 export const Full = ({ children }: { children: ReactNode }) => <main className="full"><Logo height={34} />{children}</main>;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+export const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 export const auth = {
   email: () => localStorage.getItem('cc.email') || '',
   profile: () => ({ name: localStorage.getItem('cc.name') || '', pic: localStorage.getItem('cc.pic') || '' }),
-  set(email: string, name = '', pic = '') { localStorage.setItem('cc.email', email); localStorage.setItem('cc.name', name); localStorage.setItem('cc.pic', pic); },
-  clear() { for (const k of ['cc.email', 'cc.name', 'cc.pic']) localStorage.removeItem(k); localStorage.removeItem('cc.updates'); },
+  /** What this sign-in used. Older sign-ins didn't record it. */
+  via: (): 'google' | 'email' | '' => { const v = localStorage.getItem('cc.via'); return v === 'google' || v === 'email' ? v : localStorage.getItem('cc.name') ? 'google' : localStorage.getItem('cc.email') ? 'email' : ''; },
+  set(email: string, via: 'google' | 'email', name = '', pic = '') { localStorage.setItem('cc.via', via); localStorage.setItem('cc.email', email); localStorage.setItem('cc.name', name); localStorage.setItem('cc.pic', pic); },
+  clear() { for (const k of ['cc.email', 'cc.name', 'cc.pic', 'cc.via']) localStorage.removeItem(k); localStorage.removeItem('cc.updates'); },
 };
 const Err = ({ children }: { children: ReactNode }) => <p className="pp" role="alert" style={{ maxWidth: 540, display: 'inline-flex', gap: 8, alignItems: 'flex-start' }}><TriangleAlert size={18} aria-hidden style={{ flex: 'none', marginTop: 3 }} />{children}</p>;
 const NOPK = 'Continue without a passkey: your vault is still encrypted, but it opens on this browser without a check, so anyone using this computer account could open it.';
-const pkMsg = (e: any) => e?.message === 'unsupported' ? `This device can’t make a passkey that can lock a vault. ${NOPK}` : e?.message === 'cancelled' ? 'The passkey wasn’t made. Nothing was saved. Try again, or continue without a passkey.' : 'This browser couldn’t save the vault. Allow site data for this page and try again.';
+export const pkMsg = (e: any) => e?.message === 'unsupported' ? `This device can’t make a passkey that can lock a vault. ${NOPK}` : e?.message === 'cancelled' ? 'The passkey wasn’t made. Nothing was saved. Try again, or continue without a passkey.' : 'This browser couldn’t save the vault. Allow site data for this page and try again.';
 
 /** Google's own logo, as its sign-in branding asks for. */
-const GoogleG = () => <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg>;
+export const GoogleG = () => <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" /><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" /><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" /><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" /></svg>;
 /** onPasskey returns an error message to show, or nothing when it moved on. */
 export function Welcome({ googleErr = '', hasVault, onDone, onPasskey, onBypass }: { googleErr?: string; onBypass?: () => void; hasVault: boolean; onDone: () => void; onPasskey: () => Promise<string | void> }) {
   const [mode, setMode] = useState<'ready' | 'email' | 'gna' | 'ok'>('ready'); const [email, setEmail] = useState(''); const [bad, setBad] = useState(false); const [upd, setUpd] = useState(false);
@@ -28,7 +30,7 @@ export function Welcome({ googleErr = '', hasVault, onDone, onPasskey, onBypass 
   useEffect(() => { const f = () => setOn(navigator.onLine); addEventListener('online', f); addEventListener('offline', f); return () => { removeEventListener('online', f); removeEventListener('offline', f); }; }, []);
   const good = () => { const ok = EMAIL.test(email.trim()); setBad(!ok); if (!ok) document.getElementById('em')?.focus(); return ok; };
   const pk = async () => { if (upd) { if (!good()) return; void joinUpdates(email.trim(), 'passkey'); } setBusy(true); setErr(''); setErr((await onPasskey()) || ''); setBusy(false); };
-  const submit = (e: React.FormEvent) => { e.preventDefault(); if (!good()) return; auth.set(email.trim()); if (upd) void joinUpdates(email.trim(), 'email'); setMode('ok'); };
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (!good()) return; auth.set(email.trim(), 'email'); if (upd) void joinUpdates(email.trim(), 'email'); setMode('ok'); };
   const pkBtn = <button className="b pri" style={{ minHeight: 48, minWidth: 280 }} disabled={busy} onClick={pk}><KeyRound size={18} aria-hidden />{busy ? 'Waiting for your passkey…' : hasVault ? 'Unlock with passkey' : 'Continue with a passkey'}</button>;
   const mailField = (label: string, focus: boolean) => <div className="fld"><label htmlFor="em">{label}</label><input id="em" type="email" autoFocus={focus} autoComplete="email" placeholder="you@example.com" value={email} className={bad ? 'bad' : ''} aria-invalid={bad} aria-describedby={bad ? 'emerr' : undefined} onChange={e => { setEmail(e.target.value); setBad(false); }} />{bad && <span className="err" id="emerr" role="alert"><TriangleAlert size={16} aria-hidden />Enter a full email address, like you@example.com.</span>}</div>;
   return <Full>

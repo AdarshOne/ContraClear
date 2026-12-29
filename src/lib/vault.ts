@@ -9,7 +9,7 @@ const b64 = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uin
 const unb64 = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const rnd = (n: number) => crypto.getRandomValues(new Uint8Array(n));
 function idb(): Promise<IDBDatabase> { return new Promise((res, rej) => { const r = indexedDB.open(DBN, 1); r.onupgradeneeded = () => r.result.createObjectStore(ST); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
-async function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> { const db = await idb(); return new Promise((res, rej) => { const r = f(db.transaction(ST, mode).objectStore(ST)); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> { const db = await idb(); return new Promise((res, rej) => { const r = f(db.transaction(ST, mode).objectStore(ST)); r.onsuccess = () => { db.close(); res(r.result); }; r.onerror = () => { db.close(); rej(r.error); }; }); }
 const get = <T,>(k: string) => tx<T>('readonly', s => s.get(k)); const put = (k: string, v: unknown) => tx('readwrite', s => s.put(v, k)); const del = (k: string) => tx('readwrite', s => s.delete(k));
 
 interface Wrap { salt: string; iv: string; ct: string }
@@ -88,7 +88,11 @@ export const vault = {
   lock() { dek = null; },
   async save(data: unknown) { if (!dek) return; await put('data', await seal(dek, enc.encode(JSON.stringify(data)))); },
   async load<T>(): Promise<T | null> { const b = await get<Blob1>('data'); if (!b) return null; try { return JSON.parse(dec.decode(await unseal(dek!, b))); } catch { throw new Error('corrupt'); } },
-  async destroy() { dek = null; await new Promise<void>(res => { const r = indexedDB.deleteDatabase(`${DBN}-anchors`), t = setTimeout(res, 3000); r.onsuccess = r.onerror = () => { clearTimeout(t); res(); }; }); await new Promise<void>(res => { const r = indexedDB.deleteDatabase(DBN); r.onsuccess = r.onerror = r.onblocked = () => res(); }); },
+  /** Who this vault belongs to: its own encrypted record, so it's never part of an exported vault file. */
+  async saveProfile(p: unknown) { if (dek) await put('profile', await seal(dek, enc.encode(JSON.stringify(p)))); },
+  async loadProfile<T>(): Promise<T | null> { const b = await get<Blob1>('profile'); return b && dek ? JSON.parse(dec.decode(await unseal(dek, b))) as T : null; },
+  /** Everything goes now, not when the tab closes: the records are wiped first, then the database itself is removed. */
+  async destroy() { dek = null; await tx('readwrite', s => s.clear()).catch(() => {}); await new Promise<void>(res => { const r = indexedDB.deleteDatabase(`${DBN}-anchors`), t = setTimeout(res, 3000); r.onsuccess = r.onerror = () => { clearTimeout(t); res(); }; }); await new Promise<void>(res => { const r = indexedDB.deleteDatabase(DBN); r.onsuccess = r.onerror = r.onblocked = () => res(); }); },
   /** The vault as a file, locked with a new one-time share code. Send the code separately. */
   async exportFile(): Promise<{ blob: Blob; code: string }> { const code = newRecoveryKey(); return { code, blob: new Blob([JSON.stringify({ app: 'ContraClear', meta: { pass: await wrap(await rawDek(), normKey(code)) }, data: await get<Blob1>('data') })], { type: 'application/octet-stream' }) }; },
   /** Decrypts a vault file with its share code and returns its contents. Nothing is written. */

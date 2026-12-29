@@ -10,7 +10,7 @@ const STEPS: Step[] = [
   { t: 'Every promise, in plain English', b: 'Each line is one thing the contract asks for. Click a line to see its exact words on the right.', ring: '.d-scroll', side: 'inside' },
   { t: 'Review only what’s uncertain', b: 'An amber triangle means the wording wasn’t clear. Compare it with the quote, then confirm or edit it.', ring: '.d-segs', side: 'right' },
   { t: 'See what’s coming', b: 'Timeline puts every date in order, including ones that repeat. Triggers shows what starts a clock, like a late payment.', ring: '.d-tabs', side: 'right' },
-  { t: 'Take it with you', b: 'Export your clauses as a spreadsheet, or send reviewed dates to your calendar. That’s it.', ring: '.d-head .d-rel', side: 'left' },
+  { t: 'Take it with you', b: 'Click your account to export your clauses as a spreadsheet or send reviewed dates to your calendar. That’s it.', ring: '.d-side .acct-b', side: 'right' },
 ];
 export function Tutorial({ step, onNext, onBack, onSkip, onSample }: { step: number; onNext: () => void; onBack: () => void; onSkip: () => void; onSample?: () => void }) {
   const s = STEPS[step], card = useRef<HTMLElement>(null), [at, setAt] = useState<{ x: number; y: number; r: { x: number; y: number; w: number; h: number } | null } | null>(null);
