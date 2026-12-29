@@ -16,7 +16,7 @@ export function Account({ profile, testing, exports, onMethods, onSignOut, onDel
     <span className="acct-p" aria-hidden>{p.pic ? <img src={p.pic} alt="" /> : p.letter || <User size={16} />}</span>
     <span className="vh">Account: </span><span className="acct-t"><b>{p.title}</b>{p.email && <small>{p.email}</small>}</span></button>
     {open && <MenuBox label="Account" className="acct-m" onClose={() => setOpen(false)}>
-      {exports && <><div className="d-ml">Export</div>{it('Spreadsheet (CSV)', <Sheet {...I} />, exports.csv)}{exports.cal && it('Calendar file (.ics)…', <CalendarDays {...I} />, exports.cal)}{it('Encrypted vault file…', <KeyRound {...I} />, exports.file)}<hr /></>}
+      {exports && <><div className="d-ml">Export</div>{it('Spreadsheet (CSV)', <Sheet {...I} />, exports.csv)}{exports.cal && it('Calendar…', <CalendarDays {...I} />, exports.cal)}{it('Encrypted vault file…', <KeyRound {...I} />, exports.file)}<hr /></>}
       {!testing && it('Sign-in methods…', <Fingerprint {...I} />, onMethods)}
       {it(testing ? 'Exit testing mode' : 'Sign out', <LogOut {...I} />, onSignOut)}
       {!testing && it('Delete account…', <Trash2 {...I} />, onDelete)}

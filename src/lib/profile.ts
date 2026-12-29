@@ -3,7 +3,7 @@
 import { auth } from '../ui/Gate';
 import { vault } from './vault';
 export interface Google { email: string; name: string; pic: string }
-export interface Profile { google?: Google; email?: string }
+export interface Profile { google?: Google; email?: string; /** The calendar ContraClear made in Google Calendar. */ gcal?: string }
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 /** Fold this sign-in into the profile. A different account never replaces a linked one by itself; `clash` says so. */
 export function merge(p: Profile, via: 'google' | 'email' | '', who: Google): { profile: Profile; clash?: string } {

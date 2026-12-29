@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FolderOpen, HardDrive, ClipboardPaste, Check, Minus } from 'lucide-react';
 import { STAGES, type Input, type Progress } from '../lib/pipeline';
+import { cancelLink, driveReady, pickFromDrive } from '../lib/google';
 import { OCR_MB, canOcr } from '../lib/ocr';
 import type { VersionReport } from '../lib/versions';
 import { looksReadable, MAX_MB, MAX_PAGES, type ReadCode } from '../lib/read';
@@ -12,13 +13,16 @@ type Found = { file: File; path: string; on: boolean };
 const toInputs = (files: File[], src: string): Input[] => files.map(f => ({ name: f.name, file: f, src }));
 async function walk(dir: any, path: string, out: Found[]) { for await (const [name, h] of dir.entries()) { if (h.kind === 'directory') { if (out.length < 500) await walk(h, path + '/' + name, out); } else if (/\.(pdf|docx)$/i.test(name)) out.push({ file: await h.getFile(), path, on: true }); } }
 
-export function Drop({ over, hasContracts, onAdd, onBack, onTutorial }: { onTutorial?: () => void; over: boolean; hasContracts: boolean; onAdd: (i: Input[]) => void; onBack: () => void }) {
+export function Drop({ over, hasContracts, onAdd, onBack, onTutorial, hint }: { hint?: string; onTutorial?: () => void; over: boolean; hasContracts: boolean; onAdd: (i: Input[]) => void; onBack: () => void }) {
   const [panel, setPanel] = useState<'' | 'folder' | 'list' | 'drive' | 'paste'>(''); const [found, setFound] = useState<Found[]>([]); const [dir, setDir] = useState(''); const [busy, setBusy] = useState(false); const [text, setText] = useState('');
   const pick = useRef<HTMLInputElement>(null), pickDir = useRef<HTMLInputElement>(null);
   const chooseFolder = async () => {
     const sdp = (window as any).showDirectoryPicker; if (!sdp) { pickDir.current?.click(); return; }
     try { const d = await sdp.call(window, { mode: 'read' }); setBusy(true); setDir(d.name); const out: Found[] = []; await walk(d, d.name, out); setFound(out); setPanel('list'); } catch { /* the user closed the chooser */ } setBusy(false);
   };
+  const [dmsg, setDmsg] = useState('');
+  const drive = async () => { setDmsg(''); setPanel('drive'); if (!driveReady()) return; const r = await pickFromDrive(hint); if (!r) return setPanel(p => p === 'drive' ? '' : p); if ('error' in r) return setDmsg(r.error);
+    if (r.files.length) onAdd(toInputs(r.files, 'Google Drive')); else setDmsg(`Couldn’t copy ${r.failed.join(', ')} from Drive. Your account may not be allowed to download it.`); };
   const n = found.filter(f => f.on).length;
   const sheet = (label: string, body: ReactNode) => <Modal label={label} onClose={() => setPanel('')} style={{ width: 560 }}>{body}</Modal>;
   // Esc goes back to your contracts, when there are some.
@@ -32,14 +36,15 @@ export function Drop({ over, hasContracts, onAdd, onBack, onTutorial }: { onTuto
         <h1 className="big">Drop signed contracts anywhere.</h1>
         <button className="b pri" style={{ minHeight: 48, minWidth: 180 }} onClick={() => pick.current?.click()}>Choose files</button>
         <p className="pp">Read on this device. Nothing is uploaded. PDF or Word, up to {MAX_MB} MB and {MAX_PAGES} pages.</p>
-        <div className="acts"><span className="faint">Or add from:</span><button className="b q" onClick={() => setPanel('folder')}><FolderOpen size={18} aria-hidden />Folder on this computer</button><button className="b q" onClick={() => setPanel('drive')}><HardDrive size={18} aria-hidden />Google Drive</button><button className="b q" onClick={() => setPanel('paste')}><ClipboardPaste size={18} aria-hidden />Paste text</button></div>
+        <div className="acts"><span className="faint">Or add from:</span><button className="b q" onClick={() => setPanel('folder')}><FolderOpen size={18} aria-hidden />Folder on this computer</button><button className="b q" onClick={drive}><HardDrive size={18} aria-hidden />Google Drive</button><button className="b q" onClick={() => setPanel('paste')}><ClipboardPaste size={18} aria-hidden />Paste text</button></div>
         {(hasContracts || onTutorial) && <div className="acts">{hasContracts && <button className="lk" onClick={onBack}>Back to my contracts</button>}{onTutorial && <button className="lk" onClick={onTutorial}>Show Tutorial</button>}</div>}</>}
     </main>
       {panel === 'folder' && sheet('Add a folder from this computer', <><h2 className="ph">Add a folder from this computer</h2><p className="pp">Your browser will ask to let ContraClear read one folder. It reads only that folder, only on this device. Nothing is uploaded.</p><div className="acts"><button className="b q" onClick={() => setPanel('')}>Cancel</button><button className="b pri" autoFocus disabled={busy} onClick={chooseFolder}>{busy ? `Looking in ${dir}…` : 'Choose a folder'}</button></div></>)}
       {panel === 'list' && sheet('Files found', <><h2 className="ph">{found.length} {found.length === 1 ? 'file' : 'files'} found</h2><p className="pp">{found.length ? 'All are selected. Untick anything that isn’t a contract.' : `No PDF or Word files in ${dir}.`}</p>
         <ul className="lst" style={{ maxHeight: 320, overflow: 'auto' }}>{found.map((f, i) => <li key={i}><input type="checkbox" id={'ff' + i} checked={f.on} onChange={e => setFound(found.map((x, j) => j === i ? { ...x, on: e.target.checked } : x))} style={{ width: 22, height: 22, accentColor: '#111' }} /><label className="x" htmlFor={'ff' + i}>{f.file.name}<small>{f.path}</small></label></li>)}</ul>
         <div className="acts"><button className="b q" onClick={() => setPanel('')}>Cancel</button><button className="b pri" disabled={!n} onClick={() => onAdd(toInputs(found.filter(f => f.on).map(f => f.file), 'This device'))}>Add {n} {n === 1 ? 'file' : 'files'}</button></div></>)}
-      {panel === 'drive' && sheet('Add from Google Drive', <><h2 className="ph">Add from Google Drive</h2><p className="pp">Choose folders or files in Drive to add them.</p><Steps items={['Google asks you to allow access. ContraClear sees only the files you pick.', 'Picked files are copied to this device and read here.', 'You can remove access any time in your Google Account.']} /><p className="pp" role="status"><b>Google isn’t connected on this copy of ContraClear yet.</b> Download the files from Drive, then add them from a folder.</p><div className="acts"><button className="b q" onClick={() => setPanel('')}>Cancel</button><button className="b pri" autoFocus onClick={() => setPanel('folder')}>Use a folder instead</button></div></>)}
+      {panel === 'drive' && driveReady() && <Modal label="Google Drive" onClose={() => { cancelLink(); setPanel(''); }} style={{ width: 480 }}><h2 className="ph">{dmsg ? 'Nothing was added' : 'Choose your contracts in the Google window'}</h2><p className="pp" role="status">{dmsg || 'ContraClear sees only the files you pick. They’re copied to this device and read here.'}</p><div className="acts"><button className="b" onClick={() => { cancelLink(); setPanel(''); }}>Cancel</button>{dmsg && <button className="b pri" autoFocus onClick={drive}>Try again</button>}</div></Modal>}
+      {panel === 'drive' && !driveReady() && sheet('Add from Google Drive', <><h2 className="ph">Add from Google Drive</h2><p className="pp">Choose folders or files in Drive to add them.</p><Steps items={['Google asks you to allow access. ContraClear sees only the files you pick.', 'Picked files are copied to this device and read here.', 'You can remove access any time in your Google Account.']} /><p className="pp" role="status"><b>Google isn’t connected on this copy of ContraClear yet.</b> Download the files from Drive, then add them from a folder.</p><div className="acts"><button className="b q" onClick={() => setPanel('')}>Cancel</button><button className="b pri" autoFocus onClick={() => setPanel('folder')}>Use a folder instead</button></div></>)}
       {panel === 'paste' && sheet('Paste contract text', <><h2 className="ph">Paste contract text</h2><div className="fld" style={{ maxWidth: 'none' }}><label htmlFor="pt">Contract text</label><textarea id="pt" autoFocus placeholder="Paste the full text here" value={text} onChange={e => setText(e.target.value)} /><span className="faint" style={{ fontSize: 14 }}>Pasted text has no pages, so quotes show line numbers instead.</span></div><div className="acts"><button className="b q" onClick={() => setPanel('')}>Cancel</button><button className="b pri" disabled={text.trim().length < 40} onClick={() => onAdd([{ name: 'Pasted text', text, src: 'Dropped' }])}>Add</button></div></>)}
 
   </div>;

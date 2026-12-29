@@ -52,7 +52,7 @@ async function accept(q: URLSearchParams, saved: Saved | null): Promise<GoogleRe
 const POPUP = 'link.', back = () => new URLSearchParams(location.hash.slice(1)), clean = () => history.replaceState(null, '', location.pathname + location.search);
 /** If this page load is Google sending someone back, finish the sign-in. The address bar is cleaned either way. */
 export async function finishGoogle(): Promise<GoogleResult | null> {
-  const q = back(); if ((!q.get('id_token') && !q.get('error')) || q.get('state')?.startsWith(POPUP)) return null; clean();
+  const q = back(); if ((!q.get('id_token') && !q.get('error')) || /^(?:link|drive)\./.test(q.get('state') || '')) return null; clean();
   let saved: Saved | null = null; try { saved = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch { /* unreadable */ } sessionStorage.removeItem(KEY); return accept(q, saved);
 }
 
@@ -60,16 +60,45 @@ export async function finishGoogle(): Promise<GoogleResult | null> {
 // Google's answer to this one over a same-site channel, and it's this window that checks it.
 let stop: (() => void) | null = null;
 export const cancelLink = () => stop?.();
-export function linkGoogle(): Promise<GoogleResult | null> {
-  stop?.(); const s = fresh(false, POPUP), w = open(ask(s), '_blank', `popup,width=480,height=680,left=${Math.round(screenX + (outerWidth - 480) / 2)},top=${Math.round(screenY + 80)}`);
-  if (!w) return Promise.resolve({ error: 'Your browser blocked the Google window. Allow pop-ups for this site, then try again.' });
+const BLOCKED = { error: 'Your browser blocked the Google window. Allow pop-ups for this site, then try again.' }, SLOW = { error: 'That took too long. Nothing was saved. Try again.' };
+/** Open Google in a small window and wait for one message on `channel` that `read` accepts. */
+function popup<T>(url: string, channel: string, size: [number, number], read: (data: any) => Promise<T> | undefined): Promise<T | { error: string } | null> {
+  stop?.(); const [w, h] = size, win = open(url, '_blank', `popup,width=${w},height=${h},left=${Math.round(screenX + (outerWidth - w) / 2)},top=${Math.round(screenY + 60)}`);
+  if (!win) return Promise.resolve(BLOCKED);
   return new Promise(res => {
-    const ch = new BroadcastChannel(KEY), end = (r: GoogleResult | null) => { stop = null; clearTimeout(t); ch.close(); res(r); }, t = setTimeout(() => end({ error: 'That took too long. Nothing was linked. Try again.' }), 10 * 60e3);
-    stop = () => { try { w.close(); } catch { /* already gone */ } end(null); };
-    ch.onmessage = async e => { const q = new URLSearchParams(String(e.data)); if (q.get('state') !== s.state) return; ch.onmessage = null; end(await accept(q, s)); };
+    const ch = new BroadcastChannel(channel), end = (r: T | { error: string } | null) => { stop = null; clearTimeout(t); ch.close(); res(r); }, t = setTimeout(() => end(SLOW), 10 * 60e3);
+    stop = () => { try { win.close(); } catch { /* already gone */ } end(null); };
+    ch.onmessage = async e => { const got = read(e.data); if (!got) return; ch.onmessage = null; end(await got); };
   });
 }
-/** In that small window: pass the answer on and close. True when this page load was one of those. */
+export function linkGoogle(): Promise<GoogleResult | null> {
+  const s = fresh(false, POPUP); return popup(ask(s), KEY, [480, 680], d => { const q = new URLSearchParams(String(d)); return q.get('state') === s.state ? accept(q, s) : undefined; });
+}
+
+// ---- Permission for one Google service, asked only when it's used. The key lasts an hour, in memory only. ----
+const permit = (state: string, scope: string, hint?: string) => 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: REDIRECT(), response_type: 'token', scope, state, include_granted_scopes: 'false', ...(hint ? { login_hint: hint } : {}) });
+const kept = new Map<string, { token: string; until: number }>();
+export const forget = (scope?: string) => { if (scope) kept.delete(scope); else kept.clear(); };
+export async function getToken(scope: string, hint?: string): Promise<{ token: string } | { error: string } | null> {
+  const k = kept.get(scope); if (k && k.until > Date.now() + 60e3) return { token: k.token };
+  const state = POPUP + rand();
+  return popup<{ token: string } | { error: string }>(permit(state, scope, hint), KEY, [480, 680], d => { const q = new URLSearchParams(String(d)); if (q.get('state') !== state) return; const token = q.get('access_token');
+    return Promise.resolve(!token || !(q.get('scope') || '').split(' ').includes(scope) ? { error: 'Google didn’t give permission, so nothing was added. Try again and allow access when Google asks.' } : (kept.set(scope, { token, until: Date.now() + (+(q.get('expires_in') || 0)) * 1000 }), { token })); });
+}
+
+/** Google Drive's file picker needs an API key too (public, limited to this site and to the Picker). Empty = not set up yet. */
+const PICKER_KEY: string = import.meta.env.VITE_GOOGLE_PICKER_KEY || '', DRIVE = 'drive.';
+export const driveReady = () => googleReady() && !!PICKER_KEY;
+/** Let the person pick files in Drive. Only the files they pick are visible to ContraClear (scope drive.file). */
+export function pickFromDrive(hint?: string): Promise<{ files: File[]; failed: string[] } | { error: string } | null> {
+  const state = DRIVE + rand();
+  return popup<{ files: File[]; failed: string[] } | { error: string } | null>(permit(state, 'https://www.googleapis.com/auth/drive.file', hint), 'cc.drive', [1000, 720], d => d?.state !== state ? undefined : Promise.resolve(d.files ? { files: d.files, failed: d.failed } : d.error ? { error: d.error === 'denied' ? 'Google didn’t give permission, so no files were added.' : 'Google Drive didn’t open. Check your connection and try again.' } : null));
+}
+
+/** In one of those small windows: pass the answer on and close, or go on to the Drive picker. True when this page load was one. */
 export function handBack(): boolean {
-  const q = back(); if (!q.get('state')?.startsWith(POPUP)) return false; clean(); const ch = new BroadcastChannel(KEY); ch.postMessage(q.toString()); setTimeout(() => { ch.close(); close(); }, 50); return true;
+  const q = back(), state = q.get('state') || '';
+  if (state.startsWith(DRIVE)) { clean(); if (!q.get('access_token')) { const ch = new BroadcastChannel('cc.drive'); ch.postMessage({ state, error: 'denied' }); setTimeout(() => close(), 50); return true; }
+    location.replace(import.meta.env.BASE_URL + 'picker/#' + new URLSearchParams({ state, access_token: q.get('access_token')!, key: PICKER_KEY, app: CLIENT_ID.split('-')[0] })); return true; }
+  if (!state.startsWith(POPUP)) return false; clean(); const ch = new BroadcastChannel(KEY); ch.postMessage(q.toString()); setTimeout(() => { ch.close(); close(); }, 50); return true;
 }

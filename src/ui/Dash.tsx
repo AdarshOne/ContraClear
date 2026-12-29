@@ -9,6 +9,7 @@ import { addPicked, clauseOf, quoteOf } from '../lib/itemview';
 import { iso as isoOf, today as todayD } from '../lib/dates';
 import { download, toCsv, calEvents } from '../lib/exporters';
 import { clearSecond, secondCheck } from '../lib/second';
+import type { Profile } from '../lib/profile';
 import type { Exports } from './Account';
 import { DocViewer } from './DocViewer';
 import { GlinerPanel } from './GlinerPanel';
@@ -20,7 +21,7 @@ import { Divider, FileName, MenuBox } from './menu';
 import { CalendarPanel, EnginePanel, FilesPanel, SharePanel } from './Panels';
 import '../styles/dash.css';
 
-interface Props { db: Db; setDb: (f: (d: Db) => Db) => void; active: string; setActive: (id: string) => void; fileFor: (id: string) => File | undefined; onFile: (id: string, f: File) => void; onRemove: (id: string) => void; focus?: boolean; startHome?: boolean; onAdd: () => void; onLock: () => void; onSample: () => void; onDelete: () => void; onSignOut: () => void; onTutorial: () => void; covered: boolean; account: (x: Exports) => React.ReactNode }
+interface Props { db: Db; setDb: (f: (d: Db) => Db) => void; active: string; setActive: (id: string) => void; fileFor: (id: string) => File | undefined; onFile: (id: string, f: File) => void; onRemove: (id: string) => void; focus?: boolean; startHome?: boolean; onAdd: () => void; onLock: () => void; onSample: () => void; onDelete: () => void; onSignOut: () => void; onTutorial: () => void; covered: boolean; profile: Profile; setProfile: (p: Profile) => void; account: (x: Exports) => React.ReactNode }
 const store = { get: <T,>(k: string, d: T): T => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }, set: (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform), MOD = MAC ? '⌘' : 'Ctrl ';
 const Warn = () => <TriangleAlert className="d-warn" size={16} strokeWidth={2} role="img" aria-label="Needs review" />;
@@ -36,7 +37,7 @@ const Row = memo(function Row({ c, idx, sel, showFile, nick, onPick, onOpen, onM
   </tr>;
 });
 
-export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, focus = false, startHome, onAdd, onLock, onSample, onDelete, onSignOut, onTutorial, covered, account }: Props) {
+export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, focus = false, startHome, onAdd, onLock, onSample, onDelete, onSignOut, onTutorial, covered, profile, setProfile, account }: Props) {
   const cs = db.contracts, TODAY = isoOf(todayD());
   const [v, setV0] = useState<View>(() => ({ view: store.get('cc.view', 'list' as View['view']), file: !startHome && active && cs.some(x => x.id === active) && cs.length > 1 ? active : 'all', q: '', types: [], status: 'all', sort: store.get('cc.sort', { key: '', dir: 'asc' } as View['sort']), groupBy: store.get('cc.group', 'file'), bin: false }));
   const set = (p: Partial<View>) => setV0(o => ({ ...o, ...p }));
@@ -110,7 +111,7 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
   const openEdit = (c: Clause) => { const x = CT(c.cid), it = x?.items.find(i => i.id === c.id); if (!x || !it || x.scanning) return; if (!canPreview(x)) return say('This was pasted text, so there is no original to edit against.'); setPv({ cid: c.cid, page: it.page, quote: quoteOf(x, it), edit: c.id }); };
   const openDoc = (c: Clause) => { const x = CT(c.cid); if (canPreview(x)) setPv({ cid: c.cid, page: c.page, quote: c.hl }); else say('This was pasted text, so there is no document to open.'); };
   const viewAll = (c?: Clause) => { const x = c ? CT(c.cid) : px; if (x) setPv({ cid: x.id, page: c?.page ?? 1, quote: '', all: true }); };
-  const openCal = () => { if (focus) return say('Calendar is hidden in testing mode.'); const left = cs.reduce((k, x) => k + x.items.filter(i => isNeed(x, i.id)).length, 0); if (left) return say(`Review ${left} more first. Dates go to a calendar only after review.`); if (!calEvents(cs).length) return say('No confirmed dates to add yet.'); setPanel('cal'); };
+  const openCal = () => { if (focus) return say('Calendar is hidden in testing mode.'); const left = cs.reduce((k, x) => k + x.items.filter(i => isNeed(x, i.id)).length, 0); if (left) return say(`Review ${left} more first. Dates go to a calendar only after review.`); if (!calEvents(cs).length) return say('No confirmed dates to add yet.'); setToast(null); setPanel('cal'); };
   const exportCsv = () => { download('ContraClear.csv', toCsv(cs), 'text/csv'); say(`CSV saved: ${all.filter(c => !c.dismissed).length} clauses with their quotes and pages.`); };
   const pickEngine = (e: 'rules' | 'device' | 'gliner' | 'llm') => {
     if (e === 'llm' || e === 'gliner') return setPanel(e); if (e === db.settings.eng) return;
@@ -140,7 +141,7 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
   useEffect(() => { const f = (e: KeyboardEvent) => key.current(e); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
 
   // ---- ⌘K: search clauses and run commands ----
-  const cmds: [string, () => void][] = [['Add files', onAdd], ['Export: CSV', exportCsv], ['Export: calendar file (.ics)…', openCal], ['Export: encrypted vault file, or import one…', () => setPanel('share')],
+  const cmds: [string, () => void][] = [['Add files', onAdd], ['Export: CSV', exportCsv], ['Export: Google Calendar or calendar file…', openCal], ['Export: encrypted vault file, or import one…', () => setPanel('share')],
     ['Read with: rules only', () => pickEngine('rules')], ['Read with: quick on-device model (no download)', () => pickEngine('device')], ['Read with: GLiNER on-device reader (192 MB once, fast)…', () => pickEngine('gliner')], ['Read with: on-device AI model, Qwen3.5 4B (2.4 GB once)…', () => pickEngine('llm')],
     ['What happens to my files?', () => setPanel('files')], ['Show the tutorial', onTutorial], ...(onList() ? [['Stop email updates', async () => say(await leaveUpdates() ? 'You’re off the list and your address is deleted.' : 'You’ll come off the list as soon as you’re back online.')] as [string, () => void]] : []), ...(binN ? [['Open the recycle bin', () => set({ bin: true, file: 'all', view: 'list' })] as [string, () => void]] : []),
     ...(cs.some(x => x.sample) ? [] : [['Open the sample contract', onSample] as [string, () => void]]), ...(focus ? [] : [['Lock vault', onLock], ['Sign out', onSignOut], ['Delete account…', onDelete]] as [string, () => void][])];
@@ -311,7 +312,7 @@ export function Dash({ db, setDb, active, setActive, fileFor, onFile, onRemove, 
         {canPreview(x) && mi('View all text', () => setPv({ cid: x.id, page: 1, quote: '', all: true }), <FileText {...I16} />)}
         <hr />{mi('Remove…', () => setAskDel(x.id), <Trash2 {...I16} />)}</>}</MenuBox>; })()}
 
-    {panel === 'cal' && <CalendarPanel cs={cs} rem={db.settings.rem} onClose={() => setPanel('')} say={say} />}
+    {panel === 'cal' && <CalendarPanel cs={cs} rem={db.settings.rem} onClose={() => setPanel('')} say={say} gcal={profile.gcal} setGcal={gcal => setProfile({ ...profile, gcal })} hint={profile.google?.email} />}
     {panel === 'files' && <FilesPanel onClose={() => setPanel('')} />}
     {panel === 'cloud' && <EnginePanel onClose={() => setPanel('')} />}
     {panel === 'gliner' && <GlinerPanel cs={cs} onClose={() => setPanel('')} onDone={(next, msg) => { setDb(d => ({ ...d, contracts: d.contracts.map(x => next.find(y => y.id === x.id) || x), settings: { ...d.settings, eng: 'gliner' } })); setPanel(''); say(msg); }} />}

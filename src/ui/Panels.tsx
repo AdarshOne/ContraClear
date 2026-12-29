@@ -5,18 +5,26 @@ import { isNeed } from '../lib/types';
 import { calEvents, download, toIcs } from '../lib/exporters';
 import { fmt, fromIso } from '../lib/dates';
 import { perYear, portfolio, status, money } from '../lib/timeline';
+import { CAL_SCOPE, sync } from '../lib/gcal';
+import { cancelLink, forget, getToken, googleReady } from '../lib/google';
 import { vault } from '../lib/vault';
 import { Chip, Modal, Nla, Steps } from './kit';
 type Close = { onClose: () => void };
-export function CalendarPanel({ cs, rem, onClose, say }: { cs: Contract[]; rem: string; say: (m: string) => void } & Close) {
-  const evs = calEvents(cs); const [off, setOff] = useState<Record<string, boolean>>({}); const pick = evs.filter(e => !off[e.uid]);
-  return <Modal label="Add dates to my calendar" onClose={onClose} cls="pan" style={{ width: 720 }}>
+const CAL_ERR: Record<string, string> = { expired: 'Google’s permission ran out. Try again.', off: 'Google Calendar isn’t turned on for ContraClear yet. Download the file instead.', denied: 'Google didn’t allow it. Try again, and allow access when Google asks.', network: 'Couldn’t reach Google. Check your connection and try again.', other: 'Google Calendar had a problem. Dates already added are fine; try again to finish.' };
+export function CalendarPanel({ cs, rem, onClose, say, gcal, setGcal, hint }: { cs: Contract[]; rem: string; say: (m: string) => void; gcal?: string; setGcal: (id: string) => void; hint?: string } & Close) {
+  const evs = calEvents(cs); const [off, setOff] = useState<Record<string, boolean>>({}), [busy, setBusy] = useState(''), [err, setErr] = useState(''); const pick = evs.filter(e => !off[e.uid]), g = googleReady(), n = `${pick.length} ${pick.length === 1 ? 'date' : 'dates'}`;
+  const file = () => { download('ContraClear-dates.ics', toIcs(pick, rem), 'text/calendar'); onClose(); say(`${n} saved as one .ics file. Open it to add them to your calendar.`); };
+  const google = async () => { setErr(''); setBusy('Finish in the Google window'); const t = await getToken(CAL_SCOPE, hint); if (!t || 'error' in t) { setBusy(''); if (t) setErr(t.error); return; }
+    try { setGcal(await sync(t.token, gcal, pick, evs.filter(e => off[e.uid]), rem, i => setBusy(`Adding ${i} of ${pick.length}…`))); onClose(); say(`${n} in your ContraClear calendar on Google.`); }
+    catch (e: any) { if (e?.cal) setGcal(e.cal); if (e?.code === 'expired' || e?.code === 'denied') forget(CAL_SCOPE); setErr(CAL_ERR[e?.code] || CAL_ERR.other); setBusy(''); } };
+  return <Modal label="Add dates to my calendar" onClose={() => { cancelLink(); onClose(); }} cls="pan" style={{ width: 720 }}>
     <h2 className="ph">{pick.length} {pick.length === 1 ? 'event' : 'events'} to add</h2>
-    <div className="mute">Untick anything you don’t want. Each event includes the quote, clause, page and how the date was worked out. Changing an item later and downloading again updates its event instead of duplicating it.</div>
-    <div>{evs.map(e => <div className="ev" key={e.uid}><input type="checkbox" id={e.uid} checked={!off[e.uid]} onChange={x => setOff({ ...off, [e.uid]: !x.target.checked })} /><label htmlFor={e.uid}><b style={{ fontWeight: 600 }}>{e.title}</b><span className="mute num" style={{ display: 'block' }}>{fmt(fromIso(e.date))}{e.recur ? ` · repeats ${e.recur === 'semiannual' ? 'every 6 months' : e.recur}` : ''} · reminders {rem.replace(' before', '')} before</span><pre>{e.desc}</pre></label></div>)}</div>
+    <div className="mute">Untick anything you don’t want. Each event includes the quote, clause, page and how the date was worked out. Adding them again later updates the same events instead of duplicating them.</div>
+    <div className="evl" tabIndex={0} role="group" aria-label="Events to add">{evs.map(e => <div className="ev" key={e.uid}><input type="checkbox" id={e.uid} disabled={!!busy} checked={!off[e.uid]} onChange={x => setOff({ ...off, [e.uid]: !x.target.checked })} /><label htmlFor={e.uid}><b style={{ fontWeight: 600 }}>{e.title}</b><span className="mute num" style={{ display: 'block' }}>{fmt(fromIso(e.date))}{e.recur ? ` · repeats ${e.recur === 'semiannual' ? 'every 6 months' : e.recur}` : ''} · reminders {rem.replace(' before', '')} before</span><pre>{e.desc}</pre></label></div>)}</div>
     <Nla>Not legal advice. Read each clause before you rely on these dates.</Nla>
-    <div className="mute" style={{ fontSize: 14 }}>Google Calendar isn’t connected on this copy yet, so this is one .ics file. It works with any calendar app.</div>
-    <div className="acts"><button className="b q" onClick={onClose}>Cancel</button><button className="b pri" autoFocus disabled={!pick.length} onClick={() => { download('ContraClear-dates.ics', toIcs(pick, rem), 'text/calendar'); onClose(); say(`${pick.length} dates saved as one .ics file. Open it to add them to your calendar.`); }}>Download {pick.length} events (.ics)</button></div>
+    {g && <div className="mute" style={{ fontSize: 14 }}>Google Calendar gets the dates, quotes and names shown here, in a separate calendar called ContraClear. ContraClear can’t see your other calendars.</div>}
+    {err && <p className="pp" role="alert">{err}</p>}<div role="status" className={busy ? 'mute' : 'vh'}>{busy}</div>
+    <div className="acts"><button className="b" onClick={() => { cancelLink(); onClose(); }}>Cancel</button><button className={g ? 'b' : 'b pri'} disabled={!pick.length || !!busy} onClick={file}>Download file (.ics)</button>{g && <button className="b pri" autoFocus disabled={!pick.length || !!busy} onClick={google}>Add to Google Calendar</button>}</div>
   </Modal>;
 }
 export function PortfolioPanel({ cs, onClose, onOpen }: { cs: Contract[]; onOpen: (id: string) => void } & Close) {

@@ -1,0 +1,16 @@
+import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { CalError, eventId, sync } from './gcal';
+import type { CalEvent } from './exporters';
+const E = (uid: string, x: Partial<CalEvent> = {}): CalEvent => ({ uid, title: 'Pay: Acme, $500', date: '2027-01-31', line: '', desc: 'why', ...x });
+let cals: Record<string, Map<string, any>>, seen: string[], fail: ((m: string, u: string) => Response | null) | null;
+const J = (s: number, b: unknown = {}) => new Response(s === 204 ? null : JSON.stringify(b), { status: s });
+beforeEach(() => { cals = {}; seen = []; fail = null; vi.stubGlobal('fetch', async (u: string, o: any) => { const f = fail?.(o.method, u); if (f) return f; seen.push(o.method); expect(o.headers.authorization).toBe('Bearer T'); const [, cal, , id] = u.replace(/.*\/calendars/, '').split('/'), b = o.body && JSON.parse(o.body);
+  if (!cal) { const n = 'cal' + (Object.keys(cals).length + 1); cals[n] = new Map(); return J(200, { id: n }); } const c = cals[cal]; if (!c) return J(404); if (o.method === 'GET') return J(200); if (o.method === 'POST') { if (c.has(b.id)) return J(409); c.set(b.id, b); return J(200, b); } if (!c.has(id)) return J(404); if (o.method === 'PUT') { c.set(id, b); return J(200, b); } c.delete(id); return J(204); }); });
+const go = (id: string | undefined, on: CalEvent[], off: CalEvent[] = []) => sync('T', id, on, off, '2 weeks and 2 days before', () => {});
+describe('Google Calendar', () => {
+  test('ids use only the characters Google allows, and never change', async () => { const a = await eventId('x@contraclear'); expect(a).toMatch(/^[0-9a-v]{5,1024}$/); expect(await eventId('x@contraclear')).toBe(a); });
+  test('makes its own calendar, with all-day events, repeats and reminders', async () => { const id = await go(undefined, [E('a', { recur: 'monthly', last: true })]); const [e] = [...cals[id].values()]; expect(e).toMatchObject({ summary: 'Pay: Acme, $500', start: { date: '2027-01-31' }, end: { date: '2027-02-01' }, recurrence: ['RRULE:FREQ=MONTHLY;BYMONTHDAY=-1'], reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 20160 }, { method: 'popup', minutes: 2880 }] } }); });
+  test('sending again updates, adds what is new, and removes what was unticked', async () => { const id = await go(undefined, [E('a'), E('b')]); expect(await go(id, [E('a', { title: 'New' }), E('c')], [E('b')])).toBe(id); expect([...cals[id].values()].map(e => e.summary)).toEqual(['New', 'Pay: Acme, $500']); expect(Object.keys(cals)).toHaveLength(1); });
+  test('makes a new calendar if the person deleted the old one', async () => { const id = await go(undefined, [E('a')]); delete cals[id]; cals.other = new Map(); const n = await go(id, [E('a')]); expect(n).not.toBe(id); expect(cals[n].size).toBe(1); });
+  test('says why it failed, and remembers the calendar it made', async () => { fail = () => J(403, { error: { errors: [{ reason: 'accessNotConfigured' }] } }); await expect(go(undefined, [E('a')])).rejects.toMatchObject({ code: 'off' }); fail = () => J(401); await expect(go(undefined, [])).rejects.toMatchObject({ code: 'expired' }); fail = (m, u) => /events/.test(u) ? J(500) : null; const e = await go(undefined, [E('a')]).catch(x => x); expect(e).toBeInstanceOf(CalError); expect(e.cal).toBe('cal1'); });
+});

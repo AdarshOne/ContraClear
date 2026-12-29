@@ -549,3 +549,4 @@ pre.dv-doc{white-space:pre-wrap;font-family:inherit}
 .mth li{gap:14px}.mth-i{flex:none;width:20px;display:grid;place-items:center}.mth-a{display:flex;gap:8px}.mth .b,.mth-f .b{min-height:32px;padding:0 14px;font-size:13px}
 .mth-f{display:flex;align-items:flex-end;gap:8px}.mth-f .fld{flex:1}.mth-f .b{min-height:40px}
 .acct-m .d-ml{padding:4px 10px 2px}.acct-m hr{border:0;height:1px;margin:6px 0;background:#e6e6e1}
+.evl{max-height:max(180px,calc(100vh - 480px));overflow:auto;margin:0 -8px;padding:0 8px;border-bottom:1px solid #e6e6e1}.evl .ev:first-child{border-top:0}

@@ -20,7 +20,7 @@ import { SiteChrome } from './ui/SiteChrome';
 import { slimDb } from './lib/slim';
 import { anchorContract } from './lib/versions';
 import { AnchorStore } from './anchor';
-import { finishGoogle } from './lib/google';
+import { finishGoogle, forget } from './lib/google';
 import { joinUpdates, leaveUpdates, syncUpdates } from './lib/updates';
 // Read once per page load: is this Google sending someone back?
 const fromGoogle = finishGoogle();
@@ -55,7 +55,7 @@ export function App() {
   const enter = async () => { try { const d = await vault.load<Db>(); const x = d ? { ...emptyDb(), ...d, settings: { ...emptyDb().settings, ...d.settings } } : emptyDb(); setDbRaw(x); setActive(x.contracts[0]?.id || ''); setScreen(x.contracts.length ? 'ws' : 'drop'); setWsKey(k => ({ n: k.n + 1, home: x.contracts.length > 0 })); setJobs([]); last.current = Date.now(); setHasVault(true); if (localStorage.getItem('cc.dev') !== '1') { const m = await openProfile(); setProfile0(m.profile); setClash(m.clash || ''); if (m.clash && m.profile.google) auth.set(m.profile.google.email, 'google', m.profile.google.name, m.profile.google.pic); else if (m.clash) auth.set(m.clash, 'email'); } setPhase('app'); anchors.current?.close(); anchors.current = await AnchorStore.open().catch(e => { console.error(e); return null; }); } catch { setPhase('corrupt'); } };
   // Save into the vault after every change.
   useEffect(() => { if (phase !== 'app') return; const t = setTimeout(() => vault.save(slimDb(db)).then(() => setSaveErr(false), () => setSaveErr(true)), 250); return () => clearTimeout(t); }, [db, phase]);
-  const lock = async () => { abort.current?.abort(); ocrAbort.current?.abort(); try { await vault.save(slimDb(dbRef.current)); } catch { /* shown by saveErr */ } vault.lock(); files.current.clear(); anchors.current?.close(); anchors.current = null; setDbRaw(emptyDb()); setJobs([]); setCount(0); setProfile0({}); setMethods(false); setDel(false); setClash(''); setPhase('locked'); };
+  const lock = async () => { abort.current?.abort(); ocrAbort.current?.abort(); try { await vault.save(slimDb(dbRef.current)); } catch { /* shown by saveErr */ } vault.lock(); forget(); files.current.clear(); anchors.current?.close(); anchors.current = null; setDbRaw(emptyDb()); setJobs([]); setCount(0); setProfile0({}); setMethods(false); setDel(false); setClash(''); setPhase('locked'); };
   // Auto-lock after idle, with a quiet countdown for the last minute.
   useEffect(() => { if (phase !== 'app' || focus) return; const bump = () => { last.current = Date.now(); }; const ev = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const; ev.forEach(e => addEventListener(e, bump, { passive: true })); const t = setInterval(() => { const left = (LOCK_MS[dbRef.current.settings.lock] || 9e5) - (Date.now() - last.current); if (left <= 0) lock(); else setCount(left <= 6e4 ? Math.ceil(left / 1000) : 0); }, 1000); return () => { ev.forEach(e => removeEventListener(e, bump)); clearInterval(t); }; }, [phase, focus]);
 
@@ -127,9 +127,9 @@ export function App() {
     {saveErr && <div className="sbar" role="alert" style={{ position: 'fixed', zIndex: 96 }}>This device is out of space for ContraClear. New changes can’t be saved. Export a vault file, then remove old contracts.</div>}
     {showWs ? <Dash key={'dash' + wsKey.n} db={db} setDb={setDb} active={active} setActive={setActive} fileFor={id => files.current.get(id)} onFile={(id, f) => files.current.set(id, f)} onRemove={removeContract} focus={focus} startHome={wsKey.home && !focus} onAdd={() => setScreen('drop')} onLock={lock} onDelete={() => setDel(true)}
         onSample={addSample} onTutorial={() => setTut(TUT_DASH)}
-        onSignOut={signOut} covered={del || methods} account={x => account(x)} />
+        onSignOut={signOut} profile={profile} setProfile={setProfile} covered={del || methods} account={x => account(x)} />
       : screen === 'run' && jobs.length ? <Processing jobs={jobs} paused={paused} onSkip={() => { skip.current = true; }} onCancel={cancel} onPause={() => setPaused(p => !p)} onOpen={id => openWs(id, !id)} onRetry={retry} onChoose={() => { setJobs([]); setScreen('drop'); }} />
-      : <Drop over={over} onTutorial={tutAt === null ? () => setTut(0) : undefined} hasContracts={has} onAdd={add} onBack={() => openWs(undefined, true)} />}
+      : <Drop hint={profile.google?.email} over={over} onTutorial={tutAt === null ? () => setTut(0) : undefined} hasContracts={has} onAdd={add} onBack={() => openWs(undefined, true)} />}
     {tutAt !== null && !over && <Tutorial key={'tut' + tutAt} step={tutAt} onSkip={() => setTut(null)} onBack={() => setTut(tutAt - 1)} onNext={() => setTut(tutAt === TUT_LAST ? null : tutAt + 1)} onSample={addSample} />}
     {!showWs && <div className="acct-fix">{account()}</div>}
     {methods && <MethodsPanel profile={profile} setProfile={setProfile} onClose={() => setMethods(false)} />}

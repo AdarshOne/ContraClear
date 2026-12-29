@@ -24,6 +24,9 @@ export function calEvents(cs: Contract[]): CalEvent[] {
         desc: [`${t.if} (happened ${h}), so: ${t.then} ${t.phrase}.`, `“${cl.hl}” ${[cl.sec, 'p. ' + cl.page].filter(Boolean).join(' · ')}`, `Contract: ${c.name}`, 'Not legal advice. Check the clause before you act.'].join('\n') }); }); }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
+/** The repeat rule, the same in a calendar file and in Google Calendar. */
+export const rrule = (e: CalEvent) => `RRULE:FREQ=${({ monthly: 'MONTHLY', quarterly: 'MONTHLY;INTERVAL=3', semiannual: 'MONTHLY;INTERVAL=6', yearly: 'YEARLY' })[e.recur!]}${e.last ? ';BYMONTHDAY=-1' : ''}`;
+export const reminderDays = (rem: string) => REM[rem] || [14, 2];
 const REM: Record<string, number[]> = { '2 weeks and 2 days before': [14, 2], '1 week before': [7], '1 day before': [1] };
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
 const fold = (l: string) => l.replace(/(.{70})(?=.)/g, '$1\r\n ');
@@ -32,8 +35,8 @@ export function toIcs(evs: CalEvent[], rem: string): string {
   for (const e of evs) {
     const d = e.date.replace(/-/g, ''), end = iso(addDays(fromIso(e.date), 1)).replace(/-/g, '');
     L.push('BEGIN:VEVENT', `UID:${e.uid}`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${end}`, fold(`SUMMARY:${esc(e.title)}`), fold(`DESCRIPTION:${esc(e.desc)}`));
-    if (e.recur) L.push(`RRULE:FREQ=${({ monthly: 'MONTHLY', quarterly: 'MONTHLY;INTERVAL=3', semiannual: 'MONTHLY;INTERVAL=6', yearly: 'YEARLY' })[e.recur]}${e.last ? ';BYMONTHDAY=-1' : ''}`);
-    for (const n of REM[rem] || [14, 2]) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(e.title)}`, `TRIGGER:-P${n}D`, 'END:VALARM');
+    if (e.recur) L.push(rrule(e));
+    for (const n of reminderDays(rem)) L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc(e.title)}`, `TRIGGER:-P${n}D`, 'END:VALARM');
     L.push('END:VEVENT');
   }
   return L.concat('END:VCALENDAR').join('\r\n') + '\r\n';
